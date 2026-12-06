@@ -459,6 +459,11 @@ void MainWindow::DrawUI() {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(22.0f * dpi_scale_, 18.0f * dpi_scale_));
     ImGui::BeginChild("##Content", ImVec2(io.DisplaySize.x - sidebarW, bodyH), false);
 
+    // Restore crisp elevated dark-glass card surface & rounded hairline borders for all inner cards!
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, pal.bg_card);
+    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 12.0f * dpi_scale_);
+    ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, 1.0f);
+
     switch (active_tab_) {
         case 0: DrawTabDashboard(); break;
         case 1: DrawTabSpeedCursor(); break;
@@ -467,6 +472,9 @@ void MainWindow::DrawUI() {
         case 4: DrawTabAudioHistory(); break;
         default: DrawTabDashboard(); break;
     }
+
+    ImGui::PopStyleVar(2);
+    ImGui::PopStyleColor();
 
     ImGui::EndChild();
     ImGui::PopStyleVar(3);
@@ -833,7 +841,7 @@ void MainWindow::DrawTabDashboard() {
 
         ImGui::PushFont(font_mono_);
         ImGui::PushStyleColor(ImGuiCol_Text, pal.text_muted);
-        ImGui::Text("Son OCR: %d ms   |   Çeviri: %d ms   |   Toplam: %d ms",
+        ImGui::Text("OCR: %d ms  •  Çeviri: %d ms  •  Top: %d ms",
                     last_ocr_ms_, last_trans_ms_, last_ocr_ms_ + last_trans_ms_);
         ImGui::PopStyleColor();
         ImGui::PopFont();
@@ -882,8 +890,8 @@ void MainWindow::DrawTabSpeedCursor() {
     ImGui::PopFont();
     ImGui::Spacing();
 
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(18.0f * dpi_scale_, 16.0f * dpi_scale_));
-    ImGui::BeginChild("##SpeedCard", ImVec2(fullW, 270.0f * dpi_scale_), true);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(18.0f * dpi_scale_, 14.0f * dpi_scale_));
+    ImGui::BeginChild("##SpeedCard", ImVec2(fullW, 298.0f * dpi_scale_), true, ImGuiWindowFlags_NoScrollbar);
     {
         bool changed = false;
 
@@ -892,7 +900,6 @@ void MainWindow::DrawTabSpeedCursor() {
         ImGui::PopFont();
         ImGui::Spacing();
 
-        // Speed preset pills
         if (ImGui::Button("Turbo (60 ms)")) { cfg_.cursor_dwell_ms = 60; cfg_.region_interval_ms = 140; changed = true; }
         ImGui::SameLine();
         if (ImGui::Button("Dengeli (110 ms)")) { cfg_.cursor_dwell_ms = 110; cfg_.region_interval_ms = 220; changed = true; }
@@ -900,27 +907,29 @@ void MainWindow::DrawTabSpeedCursor() {
         if (ImGui::Button("Rahat (250 ms)")) { cfg_.cursor_dwell_ms = 250; cfg_.region_interval_ms = 350; changed = true; }
 
         ImGui::Spacing();
-        ImGui::SetNextItemWidth(fullW * 0.52f);
+        ImGui::SetNextItemWidth(fullW * 0.50f);
         if (ImGui::SliderInt("Fare Duraksama Süresi (ms)", &cfg_.cursor_dwell_ms, 40, 600, "%d ms")) changed = true;
 
-        ImGui::SetNextItemWidth(fullW * 0.52f);
+        ImGui::SetNextItemWidth(fullW * 0.50f);
         if (ImGui::SliderInt("Okuma Kutusu Genişliği (px)", &cfg_.cursor_box_w, 280, 820, "%d px")) changed = true;
 
-        ImGui::SetNextItemWidth(fullW * 0.52f);
+        ImGui::SetNextItemWidth(fullW * 0.50f);
         if (ImGui::SliderInt("Okuma Kutusu Yüksekliği (px)", &cfg_.cursor_box_h, 110, 340, "%d px")) changed = true;
 
         ImGui::Spacing();
+        float col2X = fullW * 0.52f;
         ImGui::TextUnformatted("Fare durduğunda otomatik oku");
-        ImGui::SameLine(280.0f * dpi_scale_);
+        ImGui::SameLine(col2X - 58.0f * dpi_scale_);
         if (ui::ToggleSwitch("##TglHoverAuto", &cfg_.cursor_hover_auto, pal)) changed = true;
 
-        ImGui::TextUnformatted("Akıllı Gürültü Filtresi (FPS / sayı / TR atla)");
-        ImGui::SameLine(280.0f * dpi_scale_);
-        if (ui::ToggleSwitch("##TglNoise", &cfg_.smart_noise_filter, pal)) changed = true;
-
+        ImGui::SameLine(col2X);
         ImGui::TextUnformatted("Kalıcı 0ms Disk Önbelleği");
-        ImGui::SameLine(280.0f * dpi_scale_);
+        ImGui::SameLine(fullW - 64.0f * dpi_scale_);
         if (ui::ToggleSwitch("##TglDiskCache", &cfg_.disk_cache_enabled, pal)) changed = true;
+
+        ImGui::TextUnformatted("Akıllı Gürültü Filtresi (FPS / sayı / TR atla)");
+        ImGui::SameLine(col2X - 58.0f * dpi_scale_);
+        if (ui::ToggleSwitch("##TglNoise", &cfg_.smart_noise_filter, pal)) changed = true;
 
         if (changed) SaveAndApplyConfig();
     }
@@ -928,7 +937,7 @@ void MainWindow::DrawTabSpeedCursor() {
 
     ImGui::Spacing();
 
-    ImGui::BeginChild("##OcrLangCard", ImVec2(fullW, 180.0f * dpi_scale_), true);
+    ImGui::BeginChild("##OcrLangCard", ImVec2(fullW, std::max(148.0f * dpi_scale_, ImGui::GetContentRegionAvail().y - 4.0f)), true, ImGuiWindowFlags_NoScrollbar);
     {
         ImGui::PushFont(font_semibold_);
         ImGui::TextUnformatted("Windows Yerel OCR Motoru & Sabit Bölge");
@@ -1162,23 +1171,26 @@ void MainWindow::DrawTabOverlayStyle() {
         if (ImGui::SliderInt("Arka Plan Opaklığı", &cfg_.bg_opacity, 45, 255)) changed = true;
 
         ImGui::Spacing();
-        ImGui::TextUnformatted("Çevirinin üstünde orijinal metni göster");
-        ImGui::SameLine(310.0f * dpi_scale_);
+        float c2 = fullW * 0.50f;
+        ImGui::TextUnformatted("Orijinal metni üstte göster");
+        ImGui::SameLine(c2 - 62.0f * dpi_scale_);
         if (ui::ToggleSwitch("##TglOrig", &cfg_.show_original, pal)) changed = true;
 
-        ImGui::TextUnformatted("Tıklama Geçirgen Kilit (Alt+L)");
-        ImGui::SameLine(310.0f * dpi_scale_);
+        ImGui::SameLine(c2);
+        ImGui::TextUnformatted("Tıklama Geçirgen (Alt+L)");
+        ImGui::SameLine(fullW - 64.0f * dpi_scale_);
         if (ui::ToggleSwitch("##TglLock", &cfg_.click_through, pal)) {
             overlay_.SetClickThrough(cfg_.click_through);
             changed = true;
         }
 
-        ImGui::TextUnformatted("Ekran Yakalamadan Gizle (WDA_EXCLUDE)");
-        ImGui::SameLine(310.0f * dpi_scale_);
+        ImGui::TextUnformatted("OCR'dan Gizle (WDA_EXCLUDE)");
+        ImGui::SameLine(c2 - 62.0f * dpi_scale_);
         if (ui::ToggleSwitch("##TglExcl", &cfg_.exclude_from_capture, pal)) changed = true;
 
+        ImGui::SameLine(c2);
         ImGui::TextUnformatted("Windows Açılışında Başlat");
-        ImGui::SameLine(310.0f * dpi_scale_);
+        ImGui::SameLine(fullW - 64.0f * dpi_scale_);
         if (ui::ToggleSwitch("##TglAutoStart", &cfg_.start_with_windows, pal)) {
             AppConfig::ApplyWindowsAutoStart(cfg_.start_with_windows);
             changed = true;

@@ -34,6 +34,7 @@ std::wstring AppConfig::GetCacheFilePath() {
 bool AppConfig::Save() const {
     std::ostringstream oss;
     oss << "{\n"
+        << "  \"config_version\": 3,\n"
         << "  \"source_lang\": \"" << JsonEscape(source_lang) << "\",\n"
         << "  \"target_lang\": \"" << JsonEscape(target_lang) << "\",\n"
         << "  \"ocr_lang_tag\": \"" << JsonEscape(ocr_lang_tag) << "\",\n"
@@ -124,17 +125,26 @@ AppConfig AppConfig::Load() {
     cfg.audio_vad_threshold = root.GetDouble("audio_vad_threshold", cfg.audio_vad_threshold);
     cfg.audio_silence_sec = root.GetDouble("audio_silence_sec", cfg.audio_silence_sec);
     cfg.audio_max_chunk_sec = root.GetDouble("audio_max_chunk_sec", cfg.audio_max_chunk_sec);
+    int cfgVer = root.GetInt("config_version", 2);
     cfg.cursor_hover_auto = root.GetBool("cursor_hover_auto", cfg.cursor_hover_auto);
-    cfg.cursor_dwell_ms = std::min(root.GetInt("cursor_dwell_ms", cfg.cursor_dwell_ms), 1200);
-    cfg.cursor_box_w = root.GetInt("cursor_box_w", cfg.cursor_box_w);
-    cfg.cursor_box_h = root.GetInt("cursor_box_h", cfg.cursor_box_h);
+    if (cfgVer >= 3) {
+        cfg.cursor_dwell_ms = std::min(root.GetInt("cursor_dwell_ms", cfg.cursor_dwell_ms), 1200);
+        cfg.cursor_box_w = root.GetInt("cursor_box_w", cfg.cursor_box_w);
+        cfg.cursor_box_h = root.GetInt("cursor_box_h", cfg.cursor_box_h);
+        cfg.region_interval_ms = root.GetInt("region_interval_ms", cfg.region_interval_ms);
+    } else {
+        // Migrate old v2 slow defaults (320ms/400ms) -> new ultra-fast v3 defaults (110ms/220ms)!
+        cfg.cursor_dwell_ms = 110;
+        cfg.cursor_box_w = 480;
+        cfg.cursor_box_h = 180;
+        cfg.region_interval_ms = 220;
+    }
     cfg.smart_noise_filter = root.GetBool("smart_noise_filter", cfg.smart_noise_filter);
     cfg.disk_cache_enabled = root.GetBool("disk_cache_enabled", cfg.disk_cache_enabled);
     cfg.fixed_region.left = root.GetInt("fixed_left", cfg.fixed_region.left);
     cfg.fixed_region.top = root.GetInt("fixed_top", cfg.fixed_region.top);
     cfg.fixed_region.right = root.GetInt("fixed_right", cfg.fixed_region.right);
     cfg.fixed_region.bottom = root.GetInt("fixed_bottom", cfg.fixed_region.bottom);
-    cfg.region_interval_ms = root.GetInt("region_interval_ms", cfg.region_interval_ms);
     cfg.region_diff_threshold = root.GetDouble("region_diff_threshold", cfg.region_diff_threshold);
     cfg.placement = static_cast<OverlayPlacement>(root.GetInt("placement", static_cast<int>(cfg.placement)));
     cfg.font_size = root.GetInt("font_size", cfg.font_size);
@@ -149,6 +159,7 @@ AppConfig AppConfig::Load() {
     cfg.overlay_h = root.GetInt("overlay_h", cfg.overlay_h);
     cfg.start_with_windows = root.GetBool("start_with_windows", cfg.start_with_windows);
     cfg.minimize_to_tray = root.GetBool("minimize_to_tray", cfg.minimize_to_tray);
+    if (cfgVer < 3) cfg.Save();
     return cfg;
 }
 
