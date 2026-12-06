@@ -247,7 +247,7 @@ bool MainWindow::Create(HINSTANCE hInst, bool start_minimized) {
 
 void MainWindow::CreateControls() {
     auto mkLabel = [&](const wchar_t* text, int x, int y, int w, int h, HFONT f) -> HWND {
-        HWND c = CreateWindowExW(0, L"STATIC", text, WS_CHILD | WS_VISIBLE, S(x), S(y), S(w), S(h), hwnd_, nullptr, hInst_, nullptr);
+        HWND c = CreateWindowExW(0, L"STATIC", text, WS_CHILD | WS_VISIBLE | SS_NOPREFIX, S(x), S(y), S(w), S(h), hwnd_, nullptr, hInst_, nullptr);
         SendMessageW(c, WM_SETFONT, reinterpret_cast<WPARAM>(f), TRUE);
         return c;
     };

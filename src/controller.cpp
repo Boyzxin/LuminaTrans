@@ -202,6 +202,8 @@ void AppController::TranslateUnderCursorNow() {
             ev->latency_ms = ext.latency_ms + tr.latency_ms;
             ev->badge = L"⚡ Anlık İmleç • " + Utf8ToWide(tr.engine_label) + L" (" + std::to_wstring(ev->latency_ms) + L" ms)";
             PostTranslation(ev);
+        } else {
+            PostStatus(L"Çeviri alınamadı: " + Utf8ToWide(tr.error));
         }
         winrt::uninit_apartment();
     }).detach();
