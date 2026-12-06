@@ -1,0 +1,31 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "CMake: Configure (VS 2022 x64)",
+      "type": "shell",
+      "command": "cmake",
+      "args": ["-B", "build", "-G", "Visual Studio 17 2022", "-A", "x64"],
+      "group": "build"
+    },
+    {
+      "label": "CMake: Build Release (LuminaTrans.exe)",
+      "type": "shell",
+      "command": "cmake",
+      "args": ["--build", "build", "--config", "Release", "--parallel"],
+      "dependsOn": ["CMake: Configure (VS 2022 x64)"],
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      }
+    },
+    {
+      "label": "Inno Setup: Build Installer (Setup.exe)",
+      "type": "shell",
+      "command": "iscc",
+      "args": ["installer/LuminaTrans.iss"],
+      "dependsOn": ["CMake: Build Release (LuminaTrans.exe)"],
+      "group": "build"
+    }
+  ]
+}
