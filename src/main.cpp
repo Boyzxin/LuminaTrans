@@ -1,5 +1,5 @@
-#include <commctrl.h>
 #include <windows.h>
+#include <commctrl.h>
 #include <winrt/base.h>
 
 #include "main_window.hpp"
