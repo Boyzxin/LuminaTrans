@@ -10,7 +10,7 @@
 
 namespace lt {
 
-std::wstring AppConfig::GetConfigFilePath() {
+std::wstring AppConfig::GetAppDataDir() {
     PWSTR appData = nullptr;
     std::wstring dir;
     if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_RoamingAppData, 0, nullptr, &appData)) && appData) {
@@ -20,7 +20,15 @@ std::wstring AppConfig::GetConfigFilePath() {
         dir = L".";
     }
     CreateDirectoryW(dir.c_str(), nullptr);
-    return dir + L"\\config.json";
+    return dir;
+}
+
+std::wstring AppConfig::GetConfigFilePath() {
+    return GetAppDataDir() + L"\\config.json";
+}
+
+std::wstring AppConfig::GetCacheFilePath() {
+    return GetAppDataDir() + L"\\cache_v3.tsv";
 }
 
 bool AppConfig::Save() const {
@@ -46,6 +54,7 @@ bool AppConfig::Save() const {
         << "  \"cursor_box_w\": " << cursor_box_w << ",\n"
         << "  \"cursor_box_h\": " << cursor_box_h << ",\n"
         << "  \"smart_noise_filter\": " << (smart_noise_filter ? "true" : "false") << ",\n"
+        << "  \"disk_cache_enabled\": " << (disk_cache_enabled ? "true" : "false") << ",\n"
         << "  \"fixed_left\": " << fixed_region.left << ",\n"
         << "  \"fixed_top\": " << fixed_region.top << ",\n"
         << "  \"fixed_right\": " << fixed_region.right << ",\n"
@@ -58,6 +67,7 @@ bool AppConfig::Save() const {
         << "  \"show_original\": " << (show_original ? "true" : "false") << ",\n"
         << "  \"click_through\": " << (click_through ? "true" : "false") << ",\n"
         << "  \"exclude_from_capture\": " << (exclude_from_capture ? "true" : "false") << ",\n"
+        << "  \"accent_preset\": " << accent_preset << ",\n"
         << "  \"overlay_x\": " << overlay_x << ",\n"
         << "  \"overlay_y\": " << overlay_y << ",\n"
         << "  \"overlay_w\": " << overlay_w << ",\n"
@@ -76,7 +86,6 @@ bool AppConfig::Save() const {
 
 AppConfig AppConfig::Load() {
     AppConfig cfg;
-    // Smart screen-centered default for fixed region & overlay
     int sw = GetSystemMetrics(SM_CXSCREEN);
     int sh = GetSystemMetrics(SM_CYSCREEN);
     if (sw > 0 && sh > 0) {
@@ -116,10 +125,11 @@ AppConfig AppConfig::Load() {
     cfg.audio_silence_sec = root.GetDouble("audio_silence_sec", cfg.audio_silence_sec);
     cfg.audio_max_chunk_sec = root.GetDouble("audio_max_chunk_sec", cfg.audio_max_chunk_sec);
     cfg.cursor_hover_auto = root.GetBool("cursor_hover_auto", cfg.cursor_hover_auto);
-    cfg.cursor_dwell_ms = root.GetInt("cursor_dwell_ms", cfg.cursor_dwell_ms);
+    cfg.cursor_dwell_ms = std::min(root.GetInt("cursor_dwell_ms", cfg.cursor_dwell_ms), 1200);
     cfg.cursor_box_w = root.GetInt("cursor_box_w", cfg.cursor_box_w);
     cfg.cursor_box_h = root.GetInt("cursor_box_h", cfg.cursor_box_h);
     cfg.smart_noise_filter = root.GetBool("smart_noise_filter", cfg.smart_noise_filter);
+    cfg.disk_cache_enabled = root.GetBool("disk_cache_enabled", cfg.disk_cache_enabled);
     cfg.fixed_region.left = root.GetInt("fixed_left", cfg.fixed_region.left);
     cfg.fixed_region.top = root.GetInt("fixed_top", cfg.fixed_region.top);
     cfg.fixed_region.right = root.GetInt("fixed_right", cfg.fixed_region.right);
@@ -132,6 +142,7 @@ AppConfig AppConfig::Load() {
     cfg.show_original = root.GetBool("show_original", cfg.show_original);
     cfg.click_through = root.GetBool("click_through", cfg.click_through);
     cfg.exclude_from_capture = root.GetBool("exclude_from_capture", cfg.exclude_from_capture);
+    cfg.accent_preset = root.GetInt("accent_preset", cfg.accent_preset);
     cfg.overlay_x = root.GetInt("overlay_x", cfg.overlay_x);
     cfg.overlay_y = root.GetInt("overlay_y", cfg.overlay_y);
     cfg.overlay_w = root.GetInt("overlay_w", cfg.overlay_w);

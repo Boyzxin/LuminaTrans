@@ -270,11 +270,14 @@ void OverlayWindowD2D::RenderLayered() {
             bgBrush->Release();
         }
 
-        // Crisp electric cyan accent border
+        // Accent color based on user theme preset (0=Cyan, 1=Violet, 2=Emerald, 3=Amber)
+        D2D1_COLOR_F accentCol = D2D1::ColorF(0.22f, 0.74f, 0.97f, 0.85f);
+        if (cfg_.accent_preset == 1) accentCol = D2D1::ColorF(0.55f, 0.36f, 0.96f, 0.88f);
+        else if (cfg_.accent_preset == 2) accentCol = D2D1::ColorF(0.06f, 0.73f, 0.51f, 0.88f);
+        else if (cfg_.accent_preset == 3) accentCol = D2D1::ColorF(0.96f, 0.62f, 0.04f, 0.88f);
+
         ID2D1SolidColorBrush* borderBrush = nullptr;
-        dc_rt_->CreateSolidColorBrush(
-            tooltip_mode_ ? D2D1::ColorF(0.22f, 0.74f, 0.97f, 0.78f) : D2D1::ColorF(0.39f, 0.40f, 0.95f, 0.75f),
-            &borderBrush);
+        dc_rt_->CreateSolidColorBrush(accentCol, &borderBrush);
         if (borderBrush) {
             dc_rt_->DrawRoundedRectangle(pill, borderBrush, 1.5f);
             borderBrush->Release();
@@ -282,7 +285,7 @@ void OverlayWindowD2D::RenderLayered() {
 
         // Subtle left accent stripe
         ID2D1SolidColorBrush* stripeBrush = nullptr;
-        dc_rt_->CreateSolidColorBrush(D2D1::ColorF(0.02f, 0.71f, 0.83f, 0.92f), &stripeBrush);
+        dc_rt_->CreateSolidColorBrush(accentCol, &stripeBrush);
         if (stripeBrush) {
             dc_rt_->FillRoundedRectangle(
                 D2D1::RoundedRect(D2D1::RectF(6.0f, 12.0f, 9.5f, static_cast<float>(h - 12)), 2.0f, 2.0f),

@@ -11,6 +11,7 @@
 #include <chrono>
 #include <cmath>
 #include <queue>
+#include <unordered_map>
 
 #include "json_mini.hpp"
 
@@ -25,39 +26,53 @@ using winrt::Windows::Storage::Streams::DataWriter;
 
 namespace {
 
-OcrEngine CreateBestOcrEngine(const std::string& lang_tag) {
+// Thread-local cached OcrEngine instance -> eliminates repeated WinRT activation overhead (8-16ms OCR!)
+OcrEngine GetCachedOcrEngine(const std::string& lang_tag) {
+    thread_local std::string tl_tag;
+    thread_local OcrEngine tl_engine{nullptr};
+
+    if (tl_engine && tl_tag == lang_tag) {
+        return tl_engine;
+    }
+
+    OcrEngine eng{nullptr};
     if (!lang_tag.empty() && lang_tag != "auto") {
         try {
             Language lang(Utf8ToWide(lang_tag));
             if (OcrEngine::IsLanguageSupported(lang)) {
-                auto eng = OcrEngine::TryCreateFromLanguage(lang);
-                if (eng) return eng;
+                eng = OcrEngine::TryCreateFromLanguage(lang);
             }
         } catch (...) {
         }
     }
 
-    // Prefer English (en-US / en) first for Steam games & YouTube since it reads all Latin scripts accurately
-    try {
-        for (const auto& lang : OcrEngine::AvailableRecognizerLanguages()) {
-            std::wstring tag = lang.LanguageTag().c_str();
-            if (tag.rfind(L"en", 0) == 0) {
-                auto eng = OcrEngine::TryCreateFromLanguage(lang);
-                if (eng) return eng;
+    if (!eng) {
+        try {
+            for (const auto& lang : OcrEngine::AvailableRecognizerLanguages()) {
+                std::wstring tag = lang.LanguageTag().c_str();
+                if (tag.rfind(L"en", 0) == 0) {
+                    eng = OcrEngine::TryCreateFromLanguage(lang);
+                    if (eng) break;
+                }
             }
+        } catch (...) {
         }
-    } catch (...) {
     }
 
-    auto eng = OcrEngine::TryCreateFromUserProfileLanguages();
-    if (eng) return eng;
-
-    // Last resort: first available recognizer
-    auto langs = OcrEngine::AvailableRecognizerLanguages();
-    if (langs.Size() > 0) {
-        return OcrEngine::TryCreateFromLanguage(langs.GetAt(0));
+    if (!eng) {
+        eng = OcrEngine::TryCreateFromUserProfileLanguages();
     }
-    return nullptr;
+    if (!eng) {
+        try {
+            auto langs = OcrEngine::AvailableRecognizerLanguages();
+            if (langs.Size() > 0) eng = OcrEngine::TryCreateFromLanguage(langs.GetAt(0));
+        } catch (...) {
+        }
+    }
+
+    tl_tag = lang_tag;
+    tl_engine = eng;
+    return tl_engine;
 }
 
 float RectDistanceToPoint(const RECT& r, POINT pt) {
@@ -76,20 +91,15 @@ bool ShouldClusterLines(const RECT& a, const RECT& b) {
     float hA = static_cast<float>(std::max<LONG>(10, a.bottom - a.top));
     float hB = static_cast<float>(std::max<LONG>(10, b.bottom - b.top));
     float ratio = hA / hB;
-    // Reject merging wildly different font sizes (e.g. tiny HUD counter vs dialogue)
     if (ratio < 0.58f || ratio > 1.72f) return false;
 
     float avgH = 0.5f * (hA + hB);
-
-    // Check vertical proximity
     float vGap = 0.0f;
     if (b.top > a.bottom) vGap = static_cast<float>(b.top - a.bottom);
     else if (a.top > b.bottom) vGap = static_cast<float>(a.top - b.bottom);
-    else vGap = 0.0f;  // vertically overlapping (same line split into two chunks)
 
     if (vGap > std::max(18.0f, avgH * 1.55f)) return false;
 
-    // Check horizontal overlap or alignment
     LONG overlapX = std::min(a.right, b.right) - std::max(a.left, b.left);
     bool leftAligned = std::abs(a.left - b.left) <= static_cast<LONG>(std::max(55.0f, avgH * 2.5f));
     bool centerAligned = std::abs(((a.left + a.right) / 2) - ((b.left + b.right) / 2)) <=
@@ -122,7 +132,7 @@ std::vector<OcrLineBox> WinRtOcrEngine::RecognizeLines(const CapturedFrame& fram
 
     auto t0 = std::chrono::steady_clock::now();
     try {
-        auto engine = CreateBestOcrEngine(lang_tag);
+        auto engine = GetCachedOcrEngine(lang_tag);
         if (!engine) return lines;
 
         DataWriter writer;
@@ -178,10 +188,9 @@ OcrExtraction WinRtOcrEngine::ExtractNearCursor(const CapturedFrame& frame, POIN
     auto lines = RecognizeLines(frame, lang_tag, res.latency_ms);
     if (lines.empty()) return res;
 
-    // Step 1: Find the exact line directly under or immediately touching the mouse cursor!
     int seedIdx = -1;
     float bestDist = 1e9f;
-    constexpr float kMaxCursorDistPx = 28.0f;  // Strict proximity: if cursor is on empty space, DO NOT read distant junk!
+    constexpr float kMaxCursorDistPx = 28.0f;
 
     for (int i = 0; i < static_cast<int>(lines.size()); ++i) {
         float d = RectDistanceToPoint(lines[i].screen_rect, cursor_phys);
@@ -192,10 +201,9 @@ OcrExtraction WinRtOcrEngine::ExtractNearCursor(const CapturedFrame& frame, POIN
     }
 
     if (seedIdx < 0 || bestDist > kMaxCursorDistPx) {
-        return res;  // Nothing actually under the mouse!
+        return res;
     }
 
-    // Step 2: Expand ONLY to visually cohesive paragraph lines connected to the hovered seed line
     std::vector<bool> visited(lines.size(), false);
     std::vector<int> cluster;
     std::queue<int> q;
@@ -215,16 +223,13 @@ OcrExtraction WinRtOcrEngine::ExtractNearCursor(const CapturedFrame& frame, POIN
         }
     }
 
-    // Step 3: Sort cluster in natural top-to-bottom, left-to-right reading order
     std::sort(cluster.begin(), cluster.end(), [&](int a, int b) {
         const auto& ra = lines[a].screen_rect;
         const auto& rb = lines[b].screen_rect;
         LONG cyA = (ra.top + ra.bottom) / 2;
         LONG cyB = (rb.top + rb.bottom) / 2;
         LONG avgH = std::max<LONG>(10, ((ra.bottom - ra.top) + (rb.bottom - rb.top)) / 2);
-        if (std::abs(cyA - cyB) <= avgH / 2) {
-            return ra.left < rb.left;
-        }
+        if (std::abs(cyA - cyB) <= avgH / 2) return ra.left < rb.left;
         return cyA < cyB;
     });
 

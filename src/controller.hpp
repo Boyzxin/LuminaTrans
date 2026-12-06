@@ -25,7 +25,10 @@ struct TranslationEvent {
     std::wstring badge;
     RECT anchor_rect{};
     bool use_tooltip = true;
+    int ocr_ms = 0;
+    int trans_ms = 0;
     int latency_ms = 0;
+    bool cached = false;
 };
 
 class AppController {
@@ -36,22 +39,18 @@ public:
     void UpdateConfig(const AppConfig& cfg);
     TranslatorEngine& GetTranslator() { return translator_; }
 
-    // Mode 1: Smart Cursor / Hover Mode (mousun üstündeki metni okuma!)
     void StartCursorMode();
     void StopCursorMode();
     bool IsCursorModeRunning() const { return cursor_running_.load(); }
     void TranslateUnderCursorNow();
 
-    // Mode 2: Fixed Screen Region Mode
     void StartRegionMode();
     void StopRegionMode();
     bool IsRegionModeRunning() const { return region_running_.load(); }
     void TriggerRegionRescan() { region_force_scan_.store(true); }
 
-    // Mode 3: One-shot Quick Snap
     void TranslateRectOnce(const RECT& phys_rect);
 
-    // Mode 4: Live System Audio (YouTube / Games WASAPI Loopback)
     bool StartAudioMode();
     void StopAudioMode();
     bool IsAudioModeRunning() const { return audio_.IsRunning(); }

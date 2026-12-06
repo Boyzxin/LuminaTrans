@@ -49,18 +49,17 @@ jobs:
             dist/LuminaTrans.exe
             dist/LuminaTrans_Setup.exe
 
-      - name: Publish GitHub Release v2.0.0
+      - name: Publish GitHub Release v3.0.0
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.0.0
-          name: LuminaTrans AI v2.0.0 (Native C++20 + Kurulum & Kaldırma)
+          tag_name: v3.0.0
+          name: LuminaTrans AI v3.0.0 (Dear ImGui DX11 Modern UI + Ultra-Low Latency)
           body: |
-            ## ⚡ LuminaTrans AI v2.0.0 — Native C++20 Sürümü
-            - **LuminaTrans_Setup.exe**: Tam Windows kurulum sihirbazı (Türkçe/İngilizce, Masaüstü/Başlat Menüsü kısayolu ve Windows Program Ekle/Kaldır destekli Uninstaller).
-            - **LuminaTrans.exe**: Kurulumsuz taşınabilir tek dosya C++ `.exe`.
-            - 🎯 **Fare Üstü Akıllı Çeviri (`Alt+M` / `Alt+Q`)**: Sadece imlecin altındaki cümleyi/paragrafı okur, gereksiz HUD/UI metinlerini yoksayar.
-            - 🖥️ **1:1 Fiziksel Piksel Sabit Bölge (`Alt+R` / `Alt+T`)**: PerMonitorV2 DPI uyumlu, kayma sıfır.
-            - 🎧 **WASAPI Loopback Canlı Ses (`Alt+A`)**: YouTube & oyun seslerini sanal kablo olmadan çevirir.
+            ## ⚡ LuminaTrans AI v3.0.0 — Modern DirectX 11 Dear ImGui & Ultra-Düşük Gecikme
+            - **LuminaTrans_Setup.exe**: Tam Windows kurulum sihirbazı (Türkçe/İngilizce, Masaüstü/Başlat Menüsü kısayolu ve Program Ekle/Kaldır Uninstaller).
+            - **LuminaTrans.exe**: Kurulumsuz taşınabilir tek dosya Native C++20 `.exe`.
+            - 🎨 **Yeni Modern DX11 + Dear ImGui Arayüzü**: Çerçevesiz Windows 11 yuvarlatılmış pencere, sol menü (Sidebar), animasyonlu toggle switch'ler, canlı gecikme (ms) grafiği, 4 neon tema ve canlı overlay önizlemesi.
+            - 🚀 **Ultra-Düşük Gecikme (ms Optimizasyonu)**: Sıcak HTTP/2 Keep-Alive bağlantı havuzu (3 Google sunucusu dönüşümlü), önbellekli WinRT OCR (~12ms), 60Hz imleç taraması, 110ms varsayılan bekleme (Turbo: 60ms) ve kalıcı 0ms disk önbelleği.
           files: |
             dist/LuminaTrans_Setup.exe
             dist/LuminaTrans.exe

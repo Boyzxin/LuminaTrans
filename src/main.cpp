@@ -16,7 +16,6 @@ namespace {
 int RunSelfTest() {
     winrt::init_apartment(winrt::apartment_type::multi_threaded);
 
-    // Render an in-memory BGRA32 game scene (Dialogue block + distant "144 FPS" HUD noise)
     const int w = 780, h = 240;
     HDC screenDC = GetDC(nullptr);
     HDC memDC = CreateCompatibleDC(screenDC);
@@ -70,11 +69,11 @@ int RunSelfTest() {
     ReleaseDC(nullptr, screenDC);
 
     lt::WinRtOcrEngine ocr;
-    // Test 1: Cursor hovering on dialogue line 1 (100 + 180, 100 + 48)
+    // Warm up cached WinRT OcrEngine once (like real app!)
+    ocr.ExtractNearCursor(frame, POINT{280, 148}, "auto");
+    // Now measure steady-state OCR latency!
     auto extText = ocr.ExtractNearCursor(frame, POINT{280, 148}, "auto");
-    // Test 2: Cursor hovering on empty dark space (100 + 400, 100 + 180)
     auto extEmpty = ocr.ExtractNearCursor(frame, POINT{500, 280}, "auto");
-    // Test 3: Cursor hovering on "144 FPS" noise (100 + 660, 100 + 205)
     auto extFps = ocr.ExtractNearCursor(frame, POINT{760, 305}, "auto");
 
     std::wstring cleanedText = lt::TextFilter::Clean(extText.text);
@@ -84,38 +83,39 @@ int RunSelfTest() {
     lt::AppConfig cfg;
     lt::TranslatorEngine tr;
     tr.UpdateConfig(cfg);
-    auto trRes = tr.Translate(cleanedText);
+    tr.ClearCache(false);
+    // Warm HTTP/2 connection pool first, then measure steady-state warm HTTP/2 translation + 0ms cache hit!
+    tr.Translate(L"Hello adventurer", "en");
+    auto trWarm = tr.Translate(cleanedText, "en");
+    auto trCached = tr.Translate(cleanedText, "en");
 
     std::ofstream log("selftest_result.txt", std::ios::binary | std::ios::trunc);
-    log << "OCR_TEXT_HIT=" << (extText.hit ? "true" : "false") << " (" << extText.latency_ms << " ms)\n"
+    log << "OCR_WARM_HIT=" << (extText.hit ? "true" : "false") << " (" << extText.latency_ms << " ms)\n"
         << "OCR_TEXT=" << lt::WideToUtf8(cleanedText) << "\n"
-        << "OCR_TEXT_VALID=" << (textValid ? "true" : "false") << "\n"
         << "OCR_EMPTY_HIT=" << (extEmpty.hit ? "true" : "false") << "\n"
-        << "OCR_FPS_RAW=" << lt::WideToUtf8(extFps.text) << "\n"
         << "OCR_FPS_FILTERED_OUT=" << (fpsFilteredOut ? "true" : "false") << "\n"
-        << "TRANS_ENGINE=" << trRes.engine_label << " (" << trRes.latency_ms << " ms)\n"
-        << "TRANS_OUT=" << lt::WideToUtf8(trRes.translated) << "\n";
+        << "TRANS_WARM_HTTP2=" << trWarm.engine_label << " (" << trWarm.latency_ms << " ms)\n"
+        << "TRANS_CACHED=" << trCached.engine_label << " (" << trCached.latency_ms << " ms)\n"
+        << "TRANS_OUT=" << lt::WideToUtf8(trWarm.translated) << "\n";
     log.close();
 
+    lt::WinHttpClient::Shutdown();
     winrt::uninit_apartment();
-    return (extText.hit && textValid && !extEmpty.hit && fpsFilteredOut && !trRes.translated.empty()) ? 0 : 2;
+    return (extText.hit && textValid && !extEmpty.hit && fpsFilteredOut && !trWarm.translated.empty() && trCached.cached) ? 0 : 2;
 }
 
 }  // namespace
 
 int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR lpCmdLine, int) {
-    // 1. Per-Monitor V2 DPI Awareness MUST run before any window or screen metric call!
-    // Guarantees 1:1 physical pixel alignment on 100%, 125%, 150%, 200% and multi-monitor displays.
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
 
     if (lpCmdLine && wcsstr(lpCmdLine, L"--selftest") != nullptr) {
         return RunSelfTest();
     }
 
-    // 2. Single-instance guard (also used by Inno Setup installer/uninstaller AppMutex!)
     HANDLE hMutex = CreateMutexW(nullptr, TRUE, L"Global\\LuminaTransAI_Mutex_v2");
     if (hMutex && GetLastError() == ERROR_ALREADY_EXISTS) {
-        HWND existing = FindWindowW(L"LuminaTransMainWindowClass_v2", nullptr);
+        HWND existing = FindWindowW(L"LuminaTransMainWindowClass_v3", nullptr);
         if (existing) {
             ShowWindow(existing, SW_RESTORE);
             SetForegroundWindow(existing);
@@ -124,7 +124,6 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR lpCmdLine, int) {
         return 0;
     }
 
-    // 3. Initialize Common Controls v6 & WinRT UI apartment
     INITCOMMONCONTROLSEX icc{sizeof(icc), ICC_STANDARD_CLASSES | ICC_WIN95_CLASSES};
     InitCommonControlsEx(&icc);
     winrt::init_apartment(winrt::apartment_type::single_threaded);
@@ -134,16 +133,34 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR lpCmdLine, int) {
     {
         lt::MainWindow mainWin;
         if (!mainWin.Create(hInstance, startMinimized)) {
-            MessageBoxW(nullptr, L"LuminaTrans AI penceresi başlatılamadı.", L"Hata", MB_ICONERROR);
+            MessageBoxW(nullptr, L"LuminaTrans AI DirectX 11 penceresi başlatılamadı.", L"Hata", MB_ICONERROR);
             if (hMutex) CloseHandle(hMutex);
             winrt::uninit_apartment();
             return 1;
         }
 
+        // Smart hybrid message loop:
+        // - Visible: smooth 60Hz VSync DirectX 11 Dear ImGui rendering
+        // - Minimized to System Tray while gaming: blocks cleanly on GetMessageW -> 0.0% GPU / 0.0% CPU!
+        bool running = true;
         MSG msg{};
-        while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
-            TranslateMessage(&msg);
-            DispatchMessageW(&msg);
+        while (running) {
+            if (!mainWin.IsWindowVisibleToUser()) {
+                if (GetMessageW(&msg, nullptr, 0, 0) <= 0) break;
+                TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+                continue;
+            }
+            while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
+                if (msg.message == WM_QUIT) {
+                    running = false;
+                    break;
+                }
+                TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+            if (!running) break;
+            mainWin.RenderFrame();
         }
     }
 

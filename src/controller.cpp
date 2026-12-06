@@ -13,7 +13,10 @@
 namespace lt {
 
 AppController::AppController(HWND notify_hwnd)
-    : notify_hwnd_(notify_hwnd), audio_(translator_) {}
+    : notify_hwnd_(notify_hwnd), audio_(translator_) {
+    // Immediately pre-warm HTTP/2 TLS 1.3 connections in background at startup!
+    translator_.PrewarmAsync();
+}
 
 AppController::~AppController() { StopAll(); }
 
@@ -54,7 +57,7 @@ void AppController::StartCursorMode() {
     if (cursor_running_.load()) return;
     cursor_running_.store(true);
     cursor_thread_ = std::thread(&AppController::CursorWorkerLoop, this);
-    PostStatus(L"🎯 Fare Üstü Çeviri AKTİF — İmleci yabancı yazının üstünde kısa süre bekletin veya Alt+Q basın.");
+    PostStatus(L"Fare Üstü Akıllı Çeviri aktif — imleci yabancı yazının üstüne getirin (Alt+Q anlık).");
 }
 
 void AppController::StopCursorMode() {
@@ -75,17 +78,16 @@ void AppController::CursorWorkerLoop() {
     std::wstring lastSource;
 
     while (cursor_running_.load()) {
-        Sleep(45);
+        Sleep(16);  // 60Hz responsive cursor polling!
         AppConfig cfg = SnapshotConfig();
         if (!cfg.cursor_hover_auto) {
-            Sleep(120);
+            Sleep(80);
             continue;
         }
 
         POINT cur{};
         if (!GetCursorPos(&cur)) continue;
 
-        // Don't scan our own control panel window!
         HWND underHwnd = WindowFromPoint(cur);
         if (underHwnd && (underHwnd == notify_hwnd_ || GetAncestor(underHwnd, GA_ROOT) == notify_hwnd_)) {
             if (tooltipShown) {
@@ -100,7 +102,6 @@ void AppController::CursorWorkerLoop() {
 
         int moveDist = std::max(std::abs(cur.x - anchorPt.x), std::abs(cur.y - anchorPt.y));
 
-        // If tooltip is visible and user moved mouse clearly away from the text block -> hide cleanly!
         if (tooltipShown) {
             int dx = 0, dy = 0;
             if (cur.x < activeTextRect.left) dx = activeTextRect.left - cur.x;
@@ -108,7 +109,7 @@ void AppController::CursorWorkerLoop() {
             if (cur.y < activeTextRect.top) dy = activeTextRect.top - cur.y;
             else if (cur.y > activeTextRect.bottom) dy = cur.y - activeTextRect.bottom;
 
-            if (dx > 85 || dy > 65) {
+            if (dx > 80 || dy > 60) {
                 tooltipShown = false;
                 lastSource.clear();
                 PostMessageW(notify_hwnd_, WM_APP_HIDE_TOOLTIP, 0, 0);
@@ -127,9 +128,8 @@ void AppController::CursorWorkerLoop() {
         auto dwellMs = std::chrono::duration_cast<std::chrono::milliseconds>(
                            std::chrono::steady_clock::now() - stableSince)
                            .count();
-        if (dwellMs < std::clamp(cfg.cursor_dwell_ms, 120, 1500)) continue;
+        if (dwellMs < std::clamp(cfg.cursor_dwell_ms, 40, 1200)) continue;
 
-        // Cursor paused! Scan tightly around cursor and hit-test ONLY the exact text under cursor!
         scannedAtCurrentRest = true;
 
         RECT box = ScreenCapture::MakeCursorBox(cur, cfg.cursor_box_w, cfg.cursor_box_h);
@@ -150,7 +150,6 @@ void AppController::CursorWorkerLoop() {
         auto tr = translator_.Translate(cleaned);
         if (tr.translated.empty()) continue;
 
-        // Skip if translation is essentially identical to source (e.g. proper noun or already target lang)
         if (cfg.smart_noise_filter && TextFilter::Similarity(cleaned, tr.translated) >= 0.92) {
             continue;
         }
@@ -164,8 +163,12 @@ void AppController::CursorWorkerLoop() {
         ev->translated = tr.translated;
         ev->anchor_rect = ext.text_screen_rect;
         ev->use_tooltip = (cfg.placement == OverlayPlacement::NearCursor);
+        ev->ocr_ms = ext.latency_ms;
+        ev->trans_ms = tr.latency_ms;
         ev->latency_ms = ext.latency_ms + tr.latency_ms;
-        ev->badge = L"🎯 Fare • " + Utf8ToWide(tr.engine_label) + L" (" + std::to_wstring(ev->latency_ms) + L" ms)";
+        ev->cached = tr.cached;
+        ev->badge = L"Fare • " + Utf8ToWide(tr.engine_label) + L" (" +
+                    std::to_wstring(ev->ocr_ms) + L"+" + std::to_wstring(ev->trans_ms) + L" ms)";
         PostTranslation(ev);
     }
 
@@ -199,8 +202,12 @@ void AppController::TranslateUnderCursorNow() {
             ev->translated = tr.translated;
             ev->anchor_rect = ext.text_screen_rect;
             ev->use_tooltip = (cfg.placement == OverlayPlacement::NearCursor);
+            ev->ocr_ms = ext.latency_ms;
+            ev->trans_ms = tr.latency_ms;
             ev->latency_ms = ext.latency_ms + tr.latency_ms;
-            ev->badge = L"⚡ Anlık İmleç • " + Utf8ToWide(tr.engine_label) + L" (" + std::to_wstring(ev->latency_ms) + L" ms)";
+            ev->cached = tr.cached;
+            ev->badge = L"Anlık İmleç • " + Utf8ToWide(tr.engine_label) + L" (" +
+                        std::to_wstring(ev->ocr_ms) + L"+" + std::to_wstring(ev->trans_ms) + L" ms)";
             PostTranslation(ev);
         } else {
             PostStatus(L"Çeviri alınamadı: " + Utf8ToWide(tr.error));
@@ -214,7 +221,7 @@ void AppController::StartRegionMode() {
     region_running_.store(true);
     region_force_scan_.store(true);
     region_thread_ = std::thread(&AppController::RegionWorkerLoop, this);
-    PostStatus(L"🖥️ Sabit Bölge İzleme AKTİF (Alt+R ile bölgeyi değiştirebilirsiniz).");
+    PostStatus(L"Sabit Bölge İzleme aktif (Alt+R ile bölgeyi değiştirebilirsiniz).");
 }
 
 void AppController::StopRegionMode() {
@@ -256,9 +263,13 @@ void AppController::RegionWorkerLoop() {
                             ev->original = cleaned;
                             ev->translated = tr.translated;
                             ev->anchor_rect = cfg.fixed_region;
-                            ev->use_tooltip = false;  // Fixed subtitle bar for region watching
+                            ev->use_tooltip = false;
+                            ev->ocr_ms = ext.latency_ms;
+                            ev->trans_ms = tr.latency_ms;
                             ev->latency_ms = ext.latency_ms + tr.latency_ms;
-                            ev->badge = L"🖥️ Bölge • " + Utf8ToWide(tr.engine_label) + L" (" + std::to_wstring(ev->latency_ms) + L" ms)";
+                            ev->cached = tr.cached;
+                            ev->badge = L"Bölge • " + Utf8ToWide(tr.engine_label) + L" (" +
+                                        std::to_wstring(ev->ocr_ms) + L"+" + std::to_wstring(ev->trans_ms) + L" ms)";
                             PostTranslation(ev);
                         }
                     }
@@ -266,13 +277,13 @@ void AppController::RegionWorkerLoop() {
             }
         }
 
-        int intervalMs = std::clamp(cfg.region_interval_ms, 180, 2500);
+        int intervalMs = std::clamp(cfg.region_interval_ms, 100, 2000);
         auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
                            std::chrono::steady_clock::now() - loopStart)
                            .count();
         int remain = intervalMs - static_cast<int>(elapsed);
         while (remain > 0 && region_running_.load()) {
-            int step = std::min(50, remain);
+            int step = std::min(30, remain);
             Sleep(step);
             remain -= step;
         }
@@ -301,8 +312,12 @@ void AppController::TranslateRectOnce(const RECT& phys_rect) {
             ev->translated = tr.translated;
             ev->anchor_rect = phys_rect;
             ev->use_tooltip = (cfg.placement == OverlayPlacement::NearCursor);
+            ev->ocr_ms = ext.latency_ms;
+            ev->trans_ms = tr.latency_ms;
             ev->latency_ms = ext.latency_ms + tr.latency_ms;
-            ev->badge = L"📸 Tek Sefer • " + Utf8ToWide(tr.engine_label) + L" (" + std::to_wstring(ev->latency_ms) + L" ms)";
+            ev->cached = tr.cached;
+            ev->badge = L"Tek Sefer • " + Utf8ToWide(tr.engine_label) + L" (" +
+                        std::to_wstring(ev->ocr_ms) + L"+" + std::to_wstring(ev->trans_ms) + L" ms)";
             PostTranslation(ev);
         } else {
             PostStatus(L"Çeviri başarısız: " + Utf8ToWide(tr.error));
@@ -320,8 +335,10 @@ bool AppController::StartAudioMode() {
             ev->original = orig;
             ev->translated = trans;
             ev->use_tooltip = false;
+            ev->ocr_ms = 0;
+            ev->trans_ms = ms;
             ev->latency_ms = ms;
-            ev->badge = L"🎧 " + Utf8ToWide(meta) + L" (" + std::to_wstring(ms) + L" ms)";
+            ev->badge = L"Ses • " + Utf8ToWide(meta) + L" (" + std::to_wstring(ms) + L" ms)";
             PostTranslation(ev);
         },
         [this](float lvl) {
