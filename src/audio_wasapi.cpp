@@ -2,10 +2,8 @@
 
 #include <windows.h>
 #include <mmreg.h>
-#include <ks.h>
-#include <ksmedia.h>
-#include <audioclient.h>
 #include <mmdeviceapi.h>
+#include <audioclient.h>
 
 #include <algorithm>
 #include <chrono>
@@ -18,6 +16,10 @@
 namespace lt {
 
 namespace {
+
+constexpr GUID kSubformatIeeeFloat = {
+    0x00000003, 0x0000, 0x0010, {0x80, 0x00, 0x00, 0xaa, 0x00, 0x38, 0x9b, 0x71}
+};
 
 std::string Base64Encode(const std::vector<uint8_t>& data) {
     static const char* kChars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -248,7 +250,7 @@ void WasapiAudioTranslator::WorkerLoop() {
     bool isFloat = (pwfx->wFormatTag == WAVE_FORMAT_IEEE_FLOAT);
     if (pwfx->wFormatTag == WAVE_FORMAT_EXTENSIBLE && pwfx->cbSize >= 22) {
         auto* ext = reinterpret_cast<WAVEFORMATEXTENSIBLE*>(pwfx);
-        isFloat = (ext->SubFormat == KSDATAFORMAT_SUBTYPE_IEEE_FLOAT);
+        isFloat = (IsEqualGUID(ext->SubFormat, kSubformatIeeeFloat) != FALSE);
     }
     int channels = std::max<int>(1, pwfx->nChannels);
     int sampleRate = static_cast<int>(pwfx->nSamplesPerSec);
