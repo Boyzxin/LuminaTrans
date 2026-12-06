@@ -84,8 +84,9 @@ int RunSelfTest() {
     lt::TranslatorEngine tr;
     tr.UpdateConfig(cfg);
     tr.ClearCache(false);
-    // Warm HTTP/2 connection pool first, then measure steady-state warm HTTP/2 translation + 0ms cache hit!
-    tr.Translate(L"Hello adventurer", "en");
+    // Pre-warm all 3 HTTP/2 TLS 1.3 hosts concurrently (same as real app startup!)
+    tr.PrewarmAsync();
+    Sleep(900);
     auto trWarm = tr.Translate(cleanedText, "en");
     auto trCached = tr.Translate(cleanedText, "en");
 
@@ -129,38 +130,49 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR lpCmdLine, int) {
     winrt::init_apartment(winrt::apartment_type::single_threaded);
 
     bool startMinimized = (lpCmdLine && wcsstr(lpCmdLine, L"--minimized") != nullptr);
+    bool dumpUi = (lpCmdLine && wcsstr(lpCmdLine, L"--dump-ui") != nullptr);
 
     {
         lt::MainWindow mainWin;
-        if (!mainWin.Create(hInstance, startMinimized)) {
+        if (!mainWin.Create(hInstance, startMinimized && !dumpUi)) {
             MessageBoxW(nullptr, L"LuminaTrans AI DirectX 11 penceresi başlatılamadı.", L"Hata", MB_ICONERROR);
             if (hMutex) CloseHandle(hMutex);
             winrt::uninit_apartment();
             return 1;
         }
 
-        // Smart hybrid message loop:
-        // - Visible: smooth 60Hz VSync DirectX 11 Dear ImGui rendering
-        // - Minimized to System Tray while gaming: blocks cleanly on GetMessageW -> 0.0% GPU / 0.0% CPU!
-        bool running = true;
-        MSG msg{};
-        while (running) {
-            if (!mainWin.IsWindowVisibleToUser()) {
-                if (GetMessageW(&msg, nullptr, 0, 0) <= 0) break;
-                TranslateMessage(&msg);
-                DispatchMessageW(&msg);
-                continue;
+        if (dumpUi) {
+            for (int tab = 0; tab < 5; ++tab) {
+                mainWin.SetActiveTab(tab);
+                for (int f = 0; f < 3; ++f) mainWin.RenderFrame();
+                std::wstring outPath = L"ui_tab_" + std::to_wstring(tab) + L".bmp";
+                mainWin.RenderFrame(&outPath);
             }
-            while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
-                if (msg.message == WM_QUIT) {
-                    running = false;
-                    break;
+            DestroyWindow(mainWin.GetHwnd());
+        } else {
+            // Smart hybrid message loop:
+            // - Visible: smooth 60Hz VSync DirectX 11 Dear ImGui rendering
+            // - Minimized to System Tray while gaming: blocks cleanly on GetMessageW -> 0.0% GPU / 0.0% CPU!
+            bool running = true;
+            MSG msg{};
+            while (running) {
+                if (!mainWin.IsWindowVisibleToUser()) {
+                    if (GetMessageW(&msg, nullptr, 0, 0) <= 0) break;
+                    TranslateMessage(&msg);
+                    DispatchMessageW(&msg);
+                    continue;
                 }
-                TranslateMessage(&msg);
-                DispatchMessageW(&msg);
+                while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
+                    if (msg.message == WM_QUIT) {
+                        running = false;
+                        break;
+                    }
+                    TranslateMessage(&msg);
+                    DispatchMessageW(&msg);
+                }
+                if (!running) break;
+                mainWin.RenderFrame();
             }
-            if (!running) break;
-            mainWin.RenderFrame();
         }
     }
 

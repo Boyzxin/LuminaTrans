@@ -33,7 +33,9 @@ public:
     ~MainWindow();
 
     bool Create(HINSTANCE hInst, bool start_minimized);
-    void RenderFrame();
+    void RenderFrame(const std::wstring* dump_bmp = nullptr);
+    void SetActiveTab(int tab) { active_tab_ = tab; }
+    bool SaveBackbufferBmp(const std::wstring& path);
     bool IsWindowVisibleToUser() const { return hwnd_ && IsWindowVisible(hwnd_) && !IsIconic(hwnd_); }
     HWND GetHwnd() const { return hwnd_; }
 

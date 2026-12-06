@@ -121,7 +121,7 @@ bool MainWindow::InitD3D(HWND hwnd) {
     sd.SampleDesc.Count = 1;
     sd.SampleDesc.Quality = 0;
     sd.Windowed = TRUE;
-    sd.SwapEffect = DXGI_SWAP_EFFECT_DISCARD;
+    sd.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
 
     D3D_FEATURE_LEVEL featureLevel;
     const D3D_FEATURE_LEVEL levels[2] = {D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_0};
@@ -129,7 +129,13 @@ bool MainWindow::InitD3D(HWND hwnd) {
         nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0, levels, 2, D3D11_SDK_VERSION,
         &sd, &swap_chain_, &d3d_device_, &featureLevel, &d3d_ctx_);
     if (FAILED(res)) {
-        // Fallback to WARP software rasterizer if running inside headless/RDP session
+        sd.SwapEffect = DXGI_SWAP_EFFECT_DISCARD;
+        res = D3D11CreateDeviceAndSwapChain(
+            nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0, levels, 2, D3D11_SDK_VERSION,
+            &sd, &swap_chain_, &d3d_device_, &featureLevel, &d3d_ctx_);
+    }
+    if (FAILED(res)) {
+        sd.SwapEffect = DXGI_SWAP_EFFECT_DISCARD;
         res = D3D11CreateDeviceAndSwapChain(
             nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, levels, 2, D3D11_SDK_VERSION,
             &sd, &swap_chain_, &d3d_device_, &featureLevel, &d3d_ctx_);
@@ -256,13 +262,13 @@ bool MainWindow::Create(HINSTANCE hInst, bool start_minimized) {
         nullptr, nullptr, hInst_, this);
     if (!hwnd_) return false;
 
-    // Windows 11 native rounded corners + subtle border + shadow
+    // Windows 11 native rounded corners + dark border
     DWORD cornerPref = 2;  // DWMWCP_ROUND
     DwmSetWindowAttribute(hwnd_, 33 /*DWMWA_WINDOW_CORNER_PREFERENCE*/, &cornerPref, sizeof(cornerPref));
     BOOL darkMode = TRUE;
     DwmSetWindowAttribute(hwnd_, 20, &darkMode, sizeof(darkMode));
-    MARGINS shadow{1, 1, 1, 1};
-    DwmExtendFrameIntoClientArea(hwnd_, &shadow);
+    COLORREF borderCol = RGB(34, 43, 65);
+    DwmSetWindowAttribute(hwnd_, 34 /*DWMWA_BORDER_COLOR*/, &borderCol, sizeof(borderCol));
 
     if (!InitD3D(hwnd_)) {
         DestroyWindow(hwnd_);
@@ -322,7 +328,7 @@ void MainWindow::SaveAndApplyConfig() {
     }
 }
 
-void MainWindow::RenderFrame() {
+void MainWindow::RenderFrame(const std::wstring* dump_bmp) {
     if (!imgui_ready_ || !d3d_ctx_ || !swap_chain_) return;
 
     if (pending_resize_ && resize_w_ > 0 && resize_h_ > 0) {
@@ -343,7 +349,75 @@ void MainWindow::RenderFrame() {
     d3d_ctx_->OMSetRenderTargets(1, &main_rtv_, nullptr);
     d3d_ctx_->ClearRenderTargetView(main_rtv_, clearCol);
     ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
+    if (dump_bmp && !dump_bmp->empty()) {
+        SaveBackbufferBmp(*dump_bmp);
+    }
     swap_chain_->Present(1, 0);  // Smooth VSync 60 FPS
+}
+
+bool MainWindow::SaveBackbufferBmp(const std::wstring& path) {
+    if (!swap_chain_ || !d3d_device_ || !d3d_ctx_) return false;
+    ID3D11Texture2D* backBuf = nullptr;
+    if (FAILED(swap_chain_->GetBuffer(0, IID_PPV_ARGS(&backBuf))) || !backBuf) return false;
+
+    D3D11_TEXTURE2D_DESC desc{};
+    backBuf->GetDesc(&desc);
+    desc.Usage = D3D11_USAGE_STAGING;
+    desc.BindFlags = 0;
+    desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    desc.MiscFlags = 0;
+
+    ID3D11Texture2D* staging = nullptr;
+    if (FAILED(d3d_device_->CreateTexture2D(&desc, nullptr, &staging)) || !staging) {
+        backBuf->Release();
+        return false;
+    }
+
+    d3d_ctx_->CopyResource(staging, backBuf);
+    backBuf->Release();
+
+    D3D11_MAPPED_SUBRESOURCE mapped{};
+    bool ok = false;
+    if (SUCCEEDED(d3d_ctx_->Map(staging, 0, D3D11_MAP_READ, 0, &mapped))) {
+        int w = static_cast<int>(desc.Width);
+        int h = static_cast<int>(desc.Height);
+        std::vector<uint8_t> pixels(static_cast<size_t>(w) * h * 4);
+        for (int y = 0; y < h; ++y) {
+            const uint8_t* srcRow = static_cast<const uint8_t*>(mapped.pData) + y * mapped.RowPitch;
+            uint8_t* dstRow = pixels.data() + static_cast<size_t>(h - 1 - y) * w * 4;  // Bottom-up BMP
+            for (int x = 0; x < w; ++x) {
+                dstRow[x * 4 + 0] = srcRow[x * 4 + 2];  // B
+                dstRow[x * 4 + 1] = srcRow[x * 4 + 1];  // G
+                dstRow[x * 4 + 2] = srcRow[x * 4 + 0];  // R
+                dstRow[x * 4 + 3] = 255;
+            }
+        }
+        d3d_ctx_->Unmap(staging, 0);
+
+        BITMAPFILEHEADER bfh{};
+        BITMAPINFOHEADER bih{};
+        bfh.bfType = 0x4D42;
+        bfh.bfOffBits = sizeof(bfh) + sizeof(bih);
+        bfh.bfSize = bfh.bfOffBits + static_cast<DWORD>(pixels.size());
+        bih.biSize = sizeof(bih);
+        bih.biWidth = w;
+        bih.biHeight = h;
+        bih.biPlanes = 1;
+        bih.biBitCount = 32;
+        bih.biCompression = BI_RGB;
+
+        HANDLE f = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (f != INVALID_HANDLE_VALUE) {
+            DWORD written = 0;
+            WriteFile(f, &bfh, sizeof(bfh), &written, nullptr);
+            WriteFile(f, &bih, sizeof(bih), &written, nullptr);
+            WriteFile(f, pixels.data(), static_cast<DWORD>(pixels.size()), &written, nullptr);
+            CloseHandle(f);
+            ok = true;
+        }
+    }
+    staging->Release();
+    return ok;
 }
 
 void MainWindow::DrawUI() {
