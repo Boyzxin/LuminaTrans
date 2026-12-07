@@ -470,6 +470,7 @@ void MainWindow::DrawUI() {
     if (pal.is_holiday && cfg_.holiday_snow_enabled) {
         ui::DrawChristmasLights(ImGui::GetWindowDrawList(), contentOrigin.x + 8.0f,
                                 contentOrigin.x + contentSize.x - 8.0f, contentOrigin.y + 2.0f, timeSec, dpi_scale_);
+        ImGui::Dummy(ImVec2(0.0f, 10.0f * dpi_scale_));
     }
 
     // Restore crisp elevated dark-glass card surface & rounded hairline borders for all inner cards
@@ -682,19 +683,21 @@ void MainWindow::DrawTabDashboard() {
         ImGui::PopStyleColor();
     }
 
-    // Quick Speed Profile switcher aligned to the right of the header!
-    float speedStripW = 248.0f * dpi_scale_;
-    ImGui::SameLine(fullW - speedStripW + 20.0f * dpi_scale_);
+    // Quick Speed Profile switcher aligned flush-right with the cards below!
+    float pillW = 72.0f * dpi_scale_;
+    float pillGap = 6.0f * dpi_scale_;
+    float stripW = pillW * 3.0f + pillGap * 2.0f;
+    ImGui::SameLine(ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - stripW);
     auto speedPill = [&](const char* lbl, int dwellMs, int regMs) {
         bool sel = (cfg_.cursor_dwell_ms == dwellMs);
         if (sel) {
-            if (ui::GradientButton(lbl, ImVec2(76.0f * dpi_scale_, 26.0f * dpi_scale_), pal.accent, pal.accent_alt)) {
+            if (ui::GradientButton(lbl, ImVec2(pillW, 26.0f * dpi_scale_), pal.accent, pal.accent_alt)) {
                 cfg_.cursor_dwell_ms = dwellMs;
                 cfg_.region_interval_ms = regMs;
                 SaveAndApplyConfig();
             }
         } else {
-            if (ImGui::Button(lbl, ImVec2(76.0f * dpi_scale_, 26.0f * dpi_scale_))) {
+            if (ImGui::Button(lbl, ImVec2(pillW, 26.0f * dpi_scale_))) {
                 cfg_.cursor_dwell_ms = dwellMs;
                 cfg_.region_interval_ms = regMs;
                 SaveAndApplyConfig();
@@ -702,9 +705,9 @@ void MainWindow::DrawTabDashboard() {
         }
     };
     speedPill("Turbo", 60, 140);
-    ImGui::SameLine(0, 6.0f * dpi_scale_);
+    ImGui::SameLine(0, pillGap);
     speedPill("Dengeli", 110, 220);
-    ImGui::SameLine(0, 6.0f * dpi_scale_);
+    ImGui::SameLine(0, pillGap);
     speedPill("Rahat", 250, 350);
 
     ImGui::Spacing();
@@ -736,11 +739,27 @@ void MainWindow::DrawTabDashboard() {
         }
 
         ImGui::SameLine();
-        if (ImGui::Button("⇄", ImVec2(32.0f * dpi_scale_, 0))) {
+        if (ImGui::Button("##SwapLang", ImVec2(32.0f * dpi_scale_, ImGui::GetFrameHeight()))) {
             if (cfg_.source_lang != "auto") {
                 std::swap(cfg_.source_lang, cfg_.target_lang);
                 SaveAndApplyConfig();
             }
+        }
+        {
+            // Draw crisp vector double-swap arrows inside button (zero font glyph "?" issues!)
+            ImVec2 bMin = ImGui::GetItemRectMin();
+            ImVec2 bMax = ImGui::GetItemRectMax();
+            float cx = (bMin.x + bMax.x) * 0.5f;
+            float cy = (bMin.y + bMax.y) * 0.5f;
+            float ar = 6.0f * dpi_scale_;
+            ImU32 ac = ImGui::ColorConvertFloat4ToU32(pal.is_holiday ? pal.accent_alt : pal.accent_hover);
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+            // Top right-pointing arrow
+            dl->AddLine(ImVec2(cx - ar, cy - 3.0f * dpi_scale_), ImVec2(cx + ar, cy - 3.0f * dpi_scale_), ac, 1.5f);
+            dl->AddLine(ImVec2(cx + ar - 3.2f * dpi_scale_, cy - 6.0f * dpi_scale_), ImVec2(cx + ar, cy - 3.0f * dpi_scale_), ac, 1.5f);
+            // Bottom left-pointing arrow
+            dl->AddLine(ImVec2(cx + ar, cy + 3.0f * dpi_scale_), ImVec2(cx - ar, cy + 3.0f * dpi_scale_), ac, 1.5f);
+            dl->AddLine(ImVec2(cx - ar + 3.2f * dpi_scale_, cy + 6.0f * dpi_scale_), ImVec2(cx - ar, cy + 3.0f * dpi_scale_), ac, 1.5f);
         }
         ImGui::SameLine();
 
