@@ -34,7 +34,7 @@ std::wstring AppConfig::GetCacheFilePath() {
 bool AppConfig::Save() const {
     std::ostringstream oss;
     oss << "{\n"
-        << "  \"config_version\": 3,\n"
+        << "  \"config_version\": 4,\n"
         << "  \"source_lang\": \"" << JsonEscape(source_lang) << "\",\n"
         << "  \"target_lang\": \"" << JsonEscape(target_lang) << "\",\n"
         << "  \"ocr_lang_tag\": \"" << JsonEscape(ocr_lang_tag) << "\",\n"
@@ -69,6 +69,7 @@ bool AppConfig::Save() const {
         << "  \"click_through\": " << (click_through ? "true" : "false") << ",\n"
         << "  \"exclude_from_capture\": " << (exclude_from_capture ? "true" : "false") << ",\n"
         << "  \"accent_preset\": " << accent_preset << ",\n"
+        << "  \"holiday_snow_enabled\": " << (holiday_snow_enabled ? "true" : "false") << ",\n"
         << "  \"overlay_x\": " << overlay_x << ",\n"
         << "  \"overlay_y\": " << overlay_y << ",\n"
         << "  \"overlay_w\": " << overlay_w << ",\n"
@@ -152,14 +153,15 @@ AppConfig AppConfig::Load() {
     cfg.show_original = root.GetBool("show_original", cfg.show_original);
     cfg.click_through = root.GetBool("click_through", cfg.click_through);
     cfg.exclude_from_capture = root.GetBool("exclude_from_capture", cfg.exclude_from_capture);
-    cfg.accent_preset = root.GetInt("accent_preset", cfg.accent_preset);
+    cfg.accent_preset = (cfgVer >= 4) ? root.GetInt("accent_preset", 0) : 0;  // Default to Noel Gecesi on v3.5 upgrade!
+    cfg.holiday_snow_enabled = root.GetBool("holiday_snow_enabled", true);
     cfg.overlay_x = root.GetInt("overlay_x", cfg.overlay_x);
     cfg.overlay_y = root.GetInt("overlay_y", cfg.overlay_y);
     cfg.overlay_w = root.GetInt("overlay_w", cfg.overlay_w);
     cfg.overlay_h = root.GetInt("overlay_h", cfg.overlay_h);
     cfg.start_with_windows = root.GetBool("start_with_windows", cfg.start_with_windows);
     cfg.minimize_to_tray = root.GetBool("minimize_to_tray", cfg.minimize_to_tray);
-    if (cfgVer < 3) cfg.Save();
+    if (cfgVer < 4) cfg.Save();
     return cfg;
 }
 

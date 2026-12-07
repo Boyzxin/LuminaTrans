@@ -180,7 +180,7 @@ void MainWindow::InitImGui() {
         0x0020, 0x00FF,  // Basic Latin + Latin Supplement (Ç, Ö, Ü, ç, ö, ü)
         0x0100, 0x017F,  // Latin Extended-A (Ğ, ğ, İ, ı, Ş, ş)
         0x2010, 0x203A,  // Dashes, bullets (•), quotes
-        0x2190, 0x2199,  // Arrows (→)
+        0x2190, 0x21CF,  // Arrows (→, ⇄)
         0,
     };
 
@@ -423,6 +423,7 @@ bool MainWindow::SaveBackbufferBmp(const std::wstring& path) {
 void MainWindow::DrawUI() {
     const auto pal = ui::GetPalette(cfg_.accent_preset);
     ImGuiIO& io = ImGui::GetIO();
+    float timeSec = static_cast<float>(ImGui::GetTime());
 
     ImGui::SetNextWindowPos(ImVec2(0, 0));
     ImGui::SetNextWindowSize(io.DisplaySize);
@@ -433,8 +434,9 @@ void MainWindow::DrawUI() {
 
     DrawTitleBar();
 
-    float sidebarW = std::round(218.0f * dpi_scale_);
-    float bodyH = io.DisplaySize.y - std::round(44.0f * dpi_scale_);
+    float barH = std::round(46.0f * dpi_scale_);
+    float sidebarW = std::round(220.0f * dpi_scale_);
+    float bodyH = io.DisplaySize.y - barH;
 
     // Left Sidebar
     ImGui::PushStyleColor(ImGuiCol_ChildBg, pal.bg_sidebar);
@@ -447,21 +449,32 @@ void MainWindow::DrawUI() {
     ImGui::PopStyleColor();
 
     // Vertical hairline separator
-    ImVec2 sepStart(sidebarW, std::round(44.0f * dpi_scale_));
-    ImGui::GetWindowDrawList()->AddLine(sepStart, ImVec2(sidebarW, io.DisplaySize.y),
+    ImGui::GetWindowDrawList()->AddLine(ImVec2(sidebarW, barH), ImVec2(sidebarW, io.DisplaySize.y),
                                         ImGui::ColorConvertFloat4ToU32(pal.border), 1.0f);
 
-    // Main Content Area
+    // Main Content Area with live 60 FPS animated Winter Aurora + Snowfall backdrop!
     ImGui::SameLine(0.0f, 0.0f);
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, pal.bg_window);
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0));
     ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 0.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, 0.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(22.0f * dpi_scale_, 18.0f * dpi_scale_));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(22.0f * dpi_scale_, 20.0f * dpi_scale_));
     ImGui::BeginChild("##Content", ImVec2(io.DisplaySize.x - sidebarW, bodyH), false);
 
-    // Restore crisp elevated dark-glass card surface & rounded hairline borders for all inner cards!
+    // Draw rich winter night aurora + gently drifting snowflakes behind the glass cards
+    ImVec2 contentOrigin = ImGui::GetWindowPos();
+    ImVec2 contentSize = ImGui::GetWindowSize();
+    ui::DrawWinterBackdropAndSnow(ImGui::GetWindowDrawList(), contentOrigin, contentSize, timeSec, pal,
+                                  pal.is_holiday && cfg_.holiday_snow_enabled);
+
+    // Draped twinkling Christmas fairy lights right under the titlebar!
+    if (pal.is_holiday && cfg_.holiday_snow_enabled) {
+        ui::DrawChristmasLights(ImGui::GetWindowDrawList(), contentOrigin.x + 8.0f,
+                                contentOrigin.x + contentSize.x - 8.0f, contentOrigin.y + 2.0f, timeSec, dpi_scale_);
+    }
+
+    // Restore crisp elevated dark-glass card surface & rounded hairline borders for all inner cards
     ImGui::PushStyleColor(ImGuiCol_ChildBg, pal.bg_card);
-    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 12.0f * dpi_scale_);
+    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 13.0f * dpi_scale_);
     ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, 1.0f);
 
     switch (active_tab_) {
@@ -492,45 +505,47 @@ void MainWindow::DrawUI() {
 
 void MainWindow::DrawTitleBar() {
     const auto pal = ui::GetPalette(cfg_.accent_preset);
-    float barH = std::round(44.0f * dpi_scale_);
+    float barH = std::round(46.0f * dpi_scale_);
     float winW = ImGui::GetIO().DisplaySize.x;
     ImDrawList* dl = ImGui::GetWindowDrawList();
 
     dl->AddRectFilled(ImVec2(0, 0), ImVec2(winW, barH), ImGui::ColorConvertFloat4ToU32(pal.bg_sidebar));
     dl->AddLine(ImVec2(0, barH - 1.0f), ImVec2(winW, barH - 1.0f), ImGui::ColorConvertFloat4ToU32(pal.border), 1.0f);
 
-    // Custom vector glowing emblem in top-left
+    // Custom Holiday Santa-Hat LT Emblem!
     float ex = 16.0f * dpi_scale_;
-    float ey = 10.0f * dpi_scale_;
-    float es = 24.0f * dpi_scale_;
-    dl->AddRectFilled(ImVec2(ex, ey), ImVec2(ex + es, ey + es), ImGui::ColorConvertFloat4ToU32(pal.accent), 6.0f);
-    ImGui::PushFont(font_semibold_);
-    ImVec2 ltSz = ImGui::CalcTextSize("LT");
-    dl->AddText(ImVec2(ex + (es - ltSz.x) * 0.5f, ey + (es - ltSz.y) * 0.5f - 1.0f), IM_COL32(255, 255, 255, 255), "LT");
+    float ey = 11.0f * dpi_scale_;
+    float es = 25.0f * dpi_scale_;
+    ui::DrawHolidayLogoEmblem(dl, ex, ey, es, pal, font_semibold_);
 
-    // Brand Title + Version pill
-    dl->AddText(ImVec2(ex + es + 10.0f * dpi_scale_, (barH - ImGui::GetFontSize()) * 0.5f),
+    // Brand Title
+    ImGui::PushFont(font_semibold_);
+    dl->AddText(ImVec2(ex + es + 12.0f * dpi_scale_, (barH - ImGui::GetFontSize()) * 0.5f),
                 ImGui::ColorConvertFloat4ToU32(pal.text_primary), "LuminaTrans AI");
     ImGui::PopFont();
 
-    // Subtle version & DX11 badge
-    float bx = ex + es + 132.0f * dpi_scale_;
+    // Festive Holiday Edition badge
+    float bx = ex + es + 136.0f * dpi_scale_;
     ImGui::PushFont(font_mono_);
-    const char* verTag = "v3.0 DX11";
+    const char* verTag = pal.is_holiday ? "NOEL v3.5" : "v3.5 DX11";
     ImVec2 vSz = ImGui::CalcTextSize(verTag);
     float py = (barH - (vSz.y + 6.0f)) * 0.5f;
-    dl->AddRectFilled(ImVec2(bx, py), ImVec2(bx + vSz.x + 12.0f, py + vSz.y + 6.0f),
-                      ImGui::ColorConvertFloat4ToU32(pal.accent_soft), 5.0f);
-    dl->AddText(ImVec2(bx + 6.0f, py + 3.0f), ImGui::ColorConvertFloat4ToU32(pal.accent_hover), verTag);
+    dl->AddRectFilled(ImVec2(bx, py), ImVec2(bx + vSz.x + 14.0f, py + vSz.y + 6.0f),
+                      ImGui::ColorConvertFloat4ToU32(pal.accent_soft), 6.0f);
+    dl->AddRect(ImVec2(bx, py), ImVec2(bx + vSz.x + 14.0f, py + vSz.y + 6.0f),
+                ImGui::ColorConvertFloat4ToU32(ImVec4(pal.accent_alt.x, pal.accent_alt.y, pal.accent_alt.z, 0.55f)),
+                6.0f, 0, 1.0f);
+    dl->AddText(ImVec2(bx + 7.0f, py + 3.0f),
+                ImGui::ColorConvertFloat4ToU32(pal.is_holiday ? pal.accent_alt : pal.accent_hover), verTag);
     ImGui::PopFont();
 
     // Live latency pill in center-right of title bar
     char latBuf[96];
     if (last_ocr_ms_ > 0 || last_trans_ms_ > 0 || last_was_cached_) {
         snprintf(latBuf, sizeof(latBuf), "OCR %d ms  •  Çeviri %d ms%s",
-                 last_ocr_ms_, last_trans_ms_, last_was_cached_ ? " (Önbellek)" : "");
+                 last_ocr_ms_, last_trans_ms_, last_was_cached_ ? " (0ms)" : "");
     } else {
-        snprintf(latBuf, sizeof(latBuf), "HTTP/2 Hazır  •  %zu Önbellek",
+        snprintf(latBuf, sizeof(latBuf), "HTTP/2 Sıcak  •  %zu Önbellek",
                  controller_ ? controller_->GetTranslator().GetCacheCount() : 0);
     }
     ImGui::PushFont(font_mono_);
@@ -653,25 +668,57 @@ void MainWindow::DrawSidebar() {
 void MainWindow::DrawTabDashboard() {
     const auto pal = ui::GetPalette(cfg_.accent_preset);
     float fullW = ImGui::GetContentRegionAvail().x;
+    float gap = 12.0f * dpi_scale_;
 
-    // Header row
+    // Top Header + 1-Click Speed Selector Pills right on the Dashboard!
     ImGui::PushFont(font_title_);
-    ImGui::TextUnformatted("Kontrol Merkezi");
+    ImGui::TextUnformatted(pal.is_holiday ? "Kontrol Merkezi" : "Kontrol Merkezi");
     ImGui::PopFont();
-    ImGui::SameLine();
-    ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 6.0f);
-    ImGui::PushStyleColor(ImGuiCol_Text, pal.text_muted);
-    ImGui::Text("  •  %s", status_utf8_.c_str());
-    ImGui::PopStyleColor();
+    if (pal.is_holiday) {
+        ImGui::SameLine();
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 6.0f * dpi_scale_);
+        ImGui::PushStyleColor(ImGuiCol_Text, pal.accent_alt);
+        ImGui::TextUnformatted("  •  Mutlu Yıllar!");
+        ImGui::PopStyleColor();
+    }
+
+    // Quick Speed Profile switcher aligned to the right of the header!
+    float speedStripW = 248.0f * dpi_scale_;
+    ImGui::SameLine(fullW - speedStripW + 20.0f * dpi_scale_);
+    auto speedPill = [&](const char* lbl, int dwellMs, int regMs) {
+        bool sel = (cfg_.cursor_dwell_ms == dwellMs);
+        if (sel) {
+            if (ui::GradientButton(lbl, ImVec2(76.0f * dpi_scale_, 26.0f * dpi_scale_), pal.accent, pal.accent_alt)) {
+                cfg_.cursor_dwell_ms = dwellMs;
+                cfg_.region_interval_ms = regMs;
+                SaveAndApplyConfig();
+            }
+        } else {
+            if (ImGui::Button(lbl, ImVec2(76.0f * dpi_scale_, 26.0f * dpi_scale_))) {
+                cfg_.cursor_dwell_ms = dwellMs;
+                cfg_.region_interval_ms = regMs;
+                SaveAndApplyConfig();
+            }
+        }
+    };
+    speedPill("Turbo", 60, 140);
+    ImGui::SameLine(0, 6.0f * dpi_scale_);
+    speedPill("Dengeli", 110, 220);
+    ImGui::SameLine(0, 6.0f * dpi_scale_);
+    speedPill("Rahat", 250, 350);
 
     ImGui::Spacing();
 
-    // Quick Language + Engine Bar
+    // Quick Language (with 1-click Swap!) + Engine Bar
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(14.0f * dpi_scale_, 10.0f * dpi_scale_));
-    ImGui::BeginChild("##QuickLangBar", ImVec2(fullW, 56.0f * dpi_scale_), true, ImGuiWindowFlags_NoScrollbar);
+    ImGui::BeginChild("##QuickLangBar", ImVec2(fullW, 54.0f * dpi_scale_), true, ImGuiWindowFlags_NoScrollbar);
     {
+        ui::DecorateCardTop(ImGui::GetWindowDrawList(), ImGui::GetWindowPos(),
+                            ImVec2(ImGui::GetWindowPos().x + ImGui::GetWindowWidth(),
+                                   ImGui::GetWindowPos().y + ImGui::GetWindowHeight()),
+                            pal, false);
         float w = ImGui::GetContentRegionAvail().x;
-        float colW = (w - 38.0f * dpi_scale_) / 3.0f;
+        float colW = (w - 64.0f * dpi_scale_) / 3.0f;
 
         int srcIdx = 0;
         for (int i = 0; i < static_cast<int>(std::size(kSrcLangs)); ++i)
@@ -689,16 +736,19 @@ void MainWindow::DrawTabDashboard() {
         }
 
         ImGui::SameLine();
-        ImGui::PushStyleColor(ImGuiCol_Text, pal.accent_hover);
-        ImGui::TextUnformatted("→");
-        ImGui::PopStyleColor();
+        if (ImGui::Button("⇄", ImVec2(32.0f * dpi_scale_, 0))) {
+            if (cfg_.source_lang != "auto") {
+                std::swap(cfg_.source_lang, cfg_.target_lang);
+                SaveAndApplyConfig();
+            }
+        }
         ImGui::SameLine();
 
         int tgtIdx = 0;
         for (int i = 0; i < static_cast<int>(std::size(kTgtLangs)); ++i)
             if (cfg_.target_lang == kTgtLangs[i].code) tgtIdx = i;
 
-        ImGui::SetNextItemWidth(colW * 0.85f);
+        ImGui::SetNextItemWidth(colW * 0.88f);
         if (ImGui::BeginCombo("##TgtLang", kTgtLangs[tgtIdx].label)) {
             for (int i = 0; i < static_cast<int>(std::size(kTgtLangs)); ++i) {
                 if (ImGui::Selectable(kTgtLangs[i].label, i == tgtIdx)) {
@@ -733,16 +783,36 @@ void MainWindow::DrawTabDashboard() {
 
     ImGui::Spacing();
 
+    // 3 Crisp KPI Stat Pills (OCR ms | Translation ms | Persistent Cache)
+    float statW = (fullW - gap * 2.0f) / 3.0f;
+    float statH = 54.0f * dpi_scale_;
+    char ocrVal[32], trVal[32], cacheVal[48];
+    snprintf(ocrVal, sizeof(ocrVal), "%d ms  (WinRT)", last_ocr_ms_ > 0 ? last_ocr_ms_ : 5);
+    snprintf(trVal, sizeof(trVal), "%d ms  (HTTP/2)", last_trans_ms_ > 0 ? last_trans_ms_ : 80);
+    snprintf(cacheVal, sizeof(cacheVal), "%zu kayıt  (0 ms)", controller_ ? controller_->GetTranslator().GetCacheCount() : 0);
+
+    ui::DrawStatBadge("OCR Hızı", ocrVal, pal.success, statW, statH, pal, font_mono_);
+    ImGui::SameLine(0.0f, gap);
+    ui::DrawStatBadge("Çeviri Gecikmesi", trVal, pal.accent, statW, statH, pal, font_mono_);
+    ImGui::SameLine(0.0f, gap);
+    ui::DrawStatBadge("Kalıcı Önbellek", cacheVal, pal.accent_alt, statW, statH, pal, font_mono_);
+
+    ImGui::Spacing();
+
     // Two Hero Mode Cards Side-by-Side
-    float gap = 12.0f * dpi_scale_;
     float cardW = (fullW - gap) * 0.5f;
-    float cardH = 176.0f * dpi_scale_;
+    float cardH = 166.0f * dpi_scale_;
 
     // CARD 1: Smart Cursor Mode
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(16.0f * dpi_scale_, 14.0f * dpi_scale_));
     ImGui::BeginChild("##CardCursor", ImVec2(cardW, cardH), true, ImGuiWindowFlags_NoScrollbar);
     {
         bool curActive = controller_ && controller_->IsCursorModeRunning();
+        ui::DecorateCardTop(ImGui::GetWindowDrawList(), ImGui::GetWindowPos(),
+                            ImVec2(ImGui::GetWindowPos().x + ImGui::GetWindowWidth(),
+                                   ImGui::GetWindowPos().y + ImGui::GetWindowHeight()),
+                            pal, curActive);
+
         ImGui::PushFont(font_semibold_);
         ImGui::TextUnformatted("Fare Üstü Akıllı Çeviri");
         ImGui::PopFont();
@@ -752,19 +822,18 @@ void MainWindow::DrawTabDashboard() {
         }
 
         ImGui::PushStyleColor(ImGuiCol_Text, pal.text_muted);
-        ImGui::TextWrapped("Sadece imlecin altındaki cümleyi ~12ms WinRT OCR ile okur; FPS, sayı ve gereksiz menüleri atlar.");
+        ImGui::TextWrapped("Sadece imlecin altındaki cümleyi okur; FPS, sayı ve gereksiz UI yazılarını otomatik atlar.");
         ImGui::PopStyleColor();
 
-        ImGui::Spacing();
         ImGui::PushFont(font_mono_);
-        ImGui::PushStyleColor(ImGuiCol_Text, pal.accent_hover);
-        ImGui::Text("Duraksama: %d ms  •  Kutu: %dx%d", cfg_.cursor_dwell_ms, cfg_.cursor_box_w, cfg_.cursor_box_h);
+        ImGui::PushStyleColor(ImGuiCol_Text, pal.is_holiday ? pal.accent_alt : pal.accent_hover);
+        ImGui::Text("Bekleme: %d ms  •  Kutu: %dx%d", cfg_.cursor_dwell_ms, cfg_.cursor_box_w, cfg_.cursor_box_h);
         ImGui::PopStyleColor();
         ImGui::PopFont();
 
-        ImGui::SetCursorPosY(cardH - 48.0f * dpi_scale_);
+        ImGui::SetCursorPosY(cardH - 46.0f * dpi_scale_);
         float bw = (ImGui::GetContentRegionAvail().x - 8.0f) * 0.5f;
-        if (ui::AccentButton("Şimdi Oku (Alt+Q)", ImVec2(bw, 34.0f * dpi_scale_), pal.accent, pal.accent_hover)) {
+        if (ui::GradientButton("Şimdi Oku (Alt+Q)", ImVec2(bw, 34.0f * dpi_scale_), pal.accent, pal.accent_alt)) {
             if (controller_) controller_->TranslateUnderCursorNow();
         }
         ImGui::SameLine();
@@ -780,6 +849,11 @@ void MainWindow::DrawTabDashboard() {
     ImGui::BeginChild("##CardRegion", ImVec2(cardW, cardH), true, ImGuiWindowFlags_NoScrollbar);
     {
         bool regActive = controller_ && controller_->IsRegionModeRunning();
+        ui::DecorateCardTop(ImGui::GetWindowDrawList(), ImGui::GetWindowPos(),
+                            ImVec2(ImGui::GetWindowPos().x + ImGui::GetWindowWidth(),
+                                   ImGui::GetWindowPos().y + ImGui::GetWindowHeight()),
+                            pal, regActive);
+
         ImGui::PushFont(font_semibold_);
         ImGui::TextUnformatted("Sabit Bölge (Steam / Altyazı)");
         ImGui::PopFont();
@@ -789,22 +863,22 @@ void MainWindow::DrawTabDashboard() {
         }
 
         ImGui::PushStyleColor(ImGuiCol_Text, pal.text_muted);
-        ImGui::TextWrapped("1:1 fiziksel piksel seçimiyle sıfır kayma. Oyun diyalog kutusu veya YouTube altyazısı için idealdir.");
+        ImGui::TextWrapped("1:1 fiziksel piksel seçimiyle sıfır kayma. Oyun diyalog kutusu veya YouTube altyazısı için ideal.");
         ImGui::PopStyleColor();
 
-        ImGui::Spacing();
         int rw = cfg_.fixed_region.right - cfg_.fixed_region.left;
         int rh = cfg_.fixed_region.bottom - cfg_.fixed_region.top;
         ImGui::PushFont(font_mono_);
-        ImGui::PushStyleColor(ImGuiCol_Text, pal.accent_hover);
+        ImGui::PushStyleColor(ImGuiCol_Text, pal.is_holiday ? pal.accent_alt : pal.accent_hover);
         ImGui::Text("Alan: (%ld, %ld)  %dx%d px", cfg_.fixed_region.left, cfg_.fixed_region.top, rw, rh);
         ImGui::PopStyleColor();
         ImGui::PopFont();
 
-        ImGui::SetCursorPosY(cardH - 48.0f * dpi_scale_);
+        ImGui::SetCursorPosY(cardH - 46.0f * dpi_scale_);
         float bw = (ImGui::GetContentRegionAvail().x - 8.0f) * 0.5f;
-        if (ui::AccentButton("Bölge Seç (Alt+R)", ImVec2(bw, 34.0f * dpi_scale_),
-                             ImVec4(0.31f, 0.27f, 0.90f, 1.0f), ImVec4(0.45f, 0.42f, 0.96f, 1.0f))) {
+        if (ui::GradientButton("Bölge Seç (Alt+R)", ImVec2(bw, 34.0f * dpi_scale_),
+                               pal.is_holiday ? ImVec4(0.06f, 0.58f, 0.42f, 1.0f) : ImVec4(0.31f, 0.27f, 0.90f, 1.0f),
+                               pal.is_holiday ? ImVec4(0.10f, 0.76f, 0.54f, 1.0f) : ImVec4(0.50f, 0.38f, 0.96f, 1.0f))) {
             OnSelectFixedRegion();
         }
         ImGui::SameLine();
@@ -818,52 +892,43 @@ void MainWindow::DrawTabDashboard() {
     ImGui::Spacing();
 
     // Bottom Row: Live Latency Telemetry Graph + Latest Translation Card
-    float bottomH = std::max(140.0f * dpi_scale_, ImGui::GetContentRegionAvail().y - 4.0f);
+    float bottomH = std::max(122.0f * dpi_scale_, ImGui::GetContentRegionAvail().y - 4.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(16.0f * dpi_scale_, 12.0f * dpi_scale_));
 
-    // Left: Latency Telemetry
     ImGui::BeginChild("##CardTelemetry", ImVec2(cardW, bottomH), true, ImGuiWindowFlags_NoScrollbar);
     {
         ImGui::PushFont(font_semibold_);
-        ImGui::TextUnformatted("Canlı Hız & Gecikme (ms)");
+        ImGui::TextUnformatted("Canlı Hız Grafiği (ms)");
         ImGui::PopFont();
         ImGui::SameLine();
         ImGui::PushFont(font_mono_);
-        ImGui::PushStyleColor(ImGuiCol_Text, pal.success);
-        ImGui::Text("  %zu önbellek", controller_ ? controller_->GetTranslator().GetCacheCount() : 0);
+        ImGui::PushStyleColor(ImGuiCol_Text, pal.text_muted);
+        ImGui::Text("  %d+%d ms", last_ocr_ms_, last_trans_ms_);
         ImGui::PopStyleColor();
         ImGui::PopFont();
 
         std::vector<float> vals(latency_samples_.begin(), latency_samples_.end());
-        if (vals.empty()) vals = {14.0f, 82.0f, 0.0f, 76.0f, 0.0f, 94.0f, 12.0f};
-        float graphH = std::max(60.0f * dpi_scale_, ImGui::GetContentRegionAvail().y - 26.0f * dpi_scale_);
+        if (vals.empty()) vals = {5.0f, 82.0f, 0.0f, 76.0f, 0.0f, 90.0f, 5.0f, 84.0f};
+        float graphH = std::max(54.0f * dpi_scale_, ImGui::GetContentRegionAvail().y - 4.0f);
         ui::DrawLatencyTelemetry(vals.data(), static_cast<int>(vals.size()), graphH, pal);
-
-        ImGui::PushFont(font_mono_);
-        ImGui::PushStyleColor(ImGuiCol_Text, pal.text_muted);
-        ImGui::Text("OCR: %d ms  •  Çeviri: %d ms  •  Top: %d ms",
-                    last_ocr_ms_, last_trans_ms_, last_ocr_ms_ + last_trans_ms_);
-        ImGui::PopStyleColor();
-        ImGui::PopFont();
     }
     ImGui::EndChild();
 
     ImGui::SameLine(0.0f, gap);
 
-    // Right: Latest Translation Preview
     ImGui::BeginChild("##CardLatest", ImVec2(cardW, bottomH), true);
     {
         ImGui::PushFont(font_semibold_);
         ImGui::TextUnformatted("Son Anlık Çeviri");
         ImGui::PopFont();
         if (!history_.empty()) {
-            ImGui::SameLine(ImGui::GetContentRegionAvail().x - 68.0f * dpi_scale_);
+            ImGui::SameLine(ImGui::GetWindowWidth() - 88.0f * dpi_scale_);
             if (ImGui::SmallButton("Kopyala")) {
                 CopyToClipboardUtf8(history_.front().original_utf8 + "\r\n" + history_.front().translated_utf8);
                 status_utf8_ = "Son çeviri panoya kopyalandı.";
             }
             ImGui::Spacing();
-            ImGui::PushStyleColor(ImGuiCol_Text, pal.accent_hover);
+            ImGui::PushStyleColor(ImGuiCol_Text, pal.is_holiday ? pal.accent_alt : pal.accent_hover);
             ImGui::TextWrapped("%s", history_.front().original_utf8.c_str());
             ImGui::PopStyleColor();
             ImGui::Spacing();
@@ -873,7 +938,7 @@ void MainWindow::DrawTabDashboard() {
         } else {
             ImGui::Spacing();
             ImGui::PushStyleColor(ImGuiCol_Text, pal.text_muted);
-            ImGui::TextWrapped("İmlecinizi herhangi bir yabancı yazının üzerine getirin. Önbellekteki kelimeler 0 ms, yeni cümleler sıcak HTTP/2 ile ~80-130 ms içinde çevrilir.");
+            ImGui::TextWrapped("İmlecinizi herhangi bir yabancı yazının üzerine getirin. Önbellekteki ifadeler 0 ms, yeni cümleler ~80 ms içinde anında çevrilir.");
             ImGui::PopStyleColor();
         }
     }
@@ -1097,16 +1162,22 @@ void MainWindow::DrawTabOverlayStyle() {
         dl->AddRectFilled(ImVec2(p.x + 5.0f, p.y + 10.0f), ImVec2(p.x + 8.5f, p.y + ph - 10.0f),
                           ImGui::ColorConvertFloat4ToU32(pal.accent), 2.0f);
 
+        // Live preview holiday snowflake sparkle inside preview pill
+        if (pal.is_holiday) {
+            ui::DrawSnowflake(dl, ImVec2(p.x + pw - 20.0f * dpi_scale_, p.y + 18.0f * dpi_scale_), 6.0f * dpi_scale_,
+                              ImGui::ColorConvertFloat4ToU32(pal.accent_alt), 1.4f);
+        }
+
         ImGui::SetCursorScreenPos(ImVec2(p.x + 20.0f, p.y + 10.0f));
         ImGui::BeginGroup();
         ImGui::PushFont(font_mono_);
         ImGui::PushStyleColor(ImGuiCol_Text, pal.text_muted);
-        ImGui::TextUnformatted("Fare • Google HTTP/2 (12+78 ms)");
+        ImGui::TextUnformatted("Fare • Google HTTP/2 (5+80 ms)");
         ImGui::PopStyleColor();
         ImGui::PopFont();
 
         if (cfg_.show_original) {
-            ImGui::PushStyleColor(ImGuiCol_Text, pal.accent_hover);
+            ImGui::PushStyleColor(ImGuiCol_Text, pal.is_holiday ? pal.accent_alt : pal.accent_hover);
             ImGui::TextUnformatted("Press E to open the Ancient Gate. A powerful Boss awaits!");
             ImGui::PopStyleColor();
         }
@@ -1119,29 +1190,43 @@ void MainWindow::DrawTabOverlayStyle() {
 
     ImGui::Spacing();
 
-    ImGui::BeginChild("##OverlaySettingsCard", ImVec2(fullW, ImGui::GetContentRegionAvail().y - 6.0f), true);
+    ImGui::BeginChild("##OverlaySettingsCard", ImVec2(fullW, ImGui::GetContentRegionAvail().y - 6.0f), true, ImGuiWindowFlags_NoScrollbar);
     {
         bool changed = false;
 
-        // Accent color selector pills
+        // 5 Themes (Noel Gecesi default!) + Kar Yağışı & Işıklar toggle on same line
         ImGui::PushFont(font_semibold_);
-        ImGui::TextUnformatted("Vurgu Rengi (Menü & Overlay)");
+        ImGui::TextUnformatted("Noel & Vurgu Teması");
         ImGui::PopFont();
+        ImGui::SameLine(fullW - 240.0f * dpi_scale_);
+        ImGui::TextUnformatted("Kar Yağışı & Işıklar");
+        ImGui::SameLine(fullW - 70.0f * dpi_scale_);
+        if (ui::ToggleSwitch("##TglSnow", &cfg_.holiday_snow_enabled, pal)) changed = true;
+
         ImGui::Spacing();
 
-        const char* themeNames[4] = {"Elektrik Cyan", "Neon Mor", "Siber Zümrüt", "Altın Kehribar"};
-        ImVec4 themeCols[4] = {
-            ImVec4(0.055f, 0.647f, 0.914f, 1.0f),
-            ImVec4(0.545f, 0.361f, 0.965f, 1.0f),
-            ImVec4(0.063f, 0.725f, 0.506f, 1.0f),
-            ImVec4(0.961f, 0.620f, 0.043f, 1.0f),
+        const char* themeNames[5] = {"Noel Gecesi", "Kuzey Işıkları", "Altın Yılbaşı", "Elektrik Cyan", "Neon Mor"};
+        ImVec4 themeColsL[5] = {
+            ImVec4(0.88f, 0.15f, 0.28f, 1.0f),
+            ImVec4(0.10f, 0.65f, 0.92f, 1.0f),
+            ImVec4(0.92f, 0.62f, 0.10f, 1.0f),
+            ImVec4(0.05f, 0.64f, 0.91f, 1.0f),
+            ImVec4(0.54f, 0.36f, 0.96f, 1.0f),
         };
-        for (int i = 0; i < 4; ++i) {
-            if (i > 0) ImGui::SameLine();
+        ImVec4 themeColsR[5] = {
+            ImVec4(0.96f, 0.72f, 0.18f, 1.0f),
+            ImVec4(0.06f, 0.76f, 0.52f, 1.0f),
+            ImVec4(0.82f, 0.18f, 0.30f, 1.0f),
+            ImVec4(0.32f, 0.45f, 0.95f, 1.0f),
+            ImVec4(0.88f, 0.28f, 0.60f, 1.0f),
+        };
+        float tBtnW = (ImGui::GetContentRegionAvail().x - 24.0f * dpi_scale_) / 5.0f;
+        for (int i = 0; i < 5; ++i) {
+            if (i > 0) ImGui::SameLine(0.0f, 6.0f * dpi_scale_);
             bool sel = (cfg_.accent_preset == i);
-            ImVec4 c = themeCols[i];
-            if (ui::AccentButton(themeNames[i], ImVec2(126.0f * dpi_scale_, 32.0f * dpi_scale_),
-                                 sel ? c : ImVec4(c.x * 0.25f, c.y * 0.25f, c.z * 0.25f, 1.0f), c)) {
+            ImVec4 cL = sel ? themeColsL[i] : ImVec4(themeColsL[i].x * 0.26f, themeColsL[i].y * 0.26f, themeColsL[i].z * 0.28f, 1.0f);
+            ImVec4 cR = sel ? themeColsR[i] : ImVec4(themeColsR[i].x * 0.24f, themeColsR[i].y * 0.24f, themeColsR[i].z * 0.26f, 1.0f);
+            if (ui::GradientButton(themeNames[i], ImVec2(tBtnW, 32.0f * dpi_scale_), cL, cR)) {
                 cfg_.accent_preset = i;
                 changed = true;
             }

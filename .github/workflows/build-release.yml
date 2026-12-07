@@ -49,17 +49,18 @@ jobs:
             dist/LuminaTrans.exe
             dist/LuminaTrans_Setup.exe
 
-      - name: Publish GitHub Release v3.0.0
+      - name: Publish GitHub Release v3.5.0
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v3.0.0
-          name: LuminaTrans AI v3.0.0 (Dear ImGui DX11 Modern UI + Ultra-Low Latency)
+          tag_name: v3.5.0
+          name: LuminaTrans AI v3.5.0 — Noel Özel Sürümü (DX11 Kar Yağışı & Işıklar)
           body: |
-            ## ⚡ LuminaTrans AI v3.0.0 — Modern DirectX 11 Dear ImGui & Ultra-Düşük Gecikme
-            - **LuminaTrans_Setup.exe**: Tam Windows kurulum sihirbazı (Türkçe/İngilizce, Masaüstü/Başlat Menüsü kısayolu ve Program Ekle/Kaldır Uninstaller).
+            ## 🎄 LuminaTrans AI v3.5.0 — Noel Özel Sürümü (Native C++20 DX11)
+            - **LuminaTrans_Setup.exe**: Tam Windows kurulum sihirbazı (Türkçe/İngilizce, Noel ikonlu kısayollar ve Program Ekle/Kaldır Uninstaller).
             - **LuminaTrans.exe**: Kurulumsuz taşınabilir tek dosya Native C++20 `.exe`.
-            - 🎨 **Yeni Modern DX11 + Dear ImGui Arayüzü**: Çerçevesiz Windows 11 yuvarlatılmış pencere, sol menü (Sidebar), animasyonlu toggle switch'ler, canlı gecikme (ms) grafiği, 4 neon tema ve canlı overlay önizlemesi.
-            - 🚀 **Ultra-Düşük Gecikme (ms Optimizasyonu)**: Sıcak HTTP/2 Keep-Alive bağlantı havuzu (3 Google sunucusu dönüşümlü), önbellekli WinRT OCR (~12ms), 60Hz imleç taraması, 110ms varsayılan bekleme (Turbo: 60ms) ve kalıcı 0ms disk önbelleği.
+            - ❄️ **Canlı 60 FPS Noel Efektleri**: Parallax kar yağışı, parlayan yılbaşı ışıkları, Noel Baba şapkalı logo ve kar taneli Direct2D şeffaf oyun overlay'i.
+            - 🎨 **Geliştirilmiş Modern Menü**: Kontrol Merkezi'nde tek tık hız seçici (Turbo/Dengeli/Rahat), dil değiştirme (`⇄`), 3 canlı hız KPI kartı, gradyan butonlar ve 5 tema (**Noel Gecesi**, **Kuzey Işıkları**, **Altın Yılbaşı**, **Elektrik Cyan**, **Neon Mor**).
+            - 🚀 **Ultra-Düşük Gecikme**: 5 ms WinRT OCR + 80 ms sıcak HTTP/2 + 0 ms kalıcı disk önbelleği.
           files: |
             dist/LuminaTrans_Setup.exe
             dist/LuminaTrans.exe

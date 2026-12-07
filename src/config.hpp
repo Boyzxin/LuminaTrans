@@ -60,7 +60,8 @@ struct AppConfig {
     bool show_original = true;
     bool click_through = true;
     bool exclude_from_capture = true;
-    int accent_preset = 0;               // 0=Electric Cyan, 1=Neon Violet, 2=Emerald, 3=Amber Gold
+    int accent_preset = 0;               // 0=Noel Gecesi, 1=Kuzey Işıkları, 2=Altın Yılbaşı, 3=Elektrik Cyan, 4=Neon Mor
+    bool holiday_snow_enabled = true;    // Animated DX11 snowfall & twinkling Christmas string lights!
     int overlay_x = 400;
     int overlay_y = 820;
     int overlay_w = 880;

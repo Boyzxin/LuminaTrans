@@ -3,7 +3,7 @@
 ; Desktop Shortcut, Start Menu, Auto-Start Option, and Full Windows Program Ekle/Kaldir Uninstaller!
 
 #define MyAppName "LuminaTrans AI"
-#define MyAppVersion "3.0.0"
+#define MyAppVersion "3.5.0"
 #define MyAppPublisher "Boyzxin"
 #define MyAppURL "https://github.com/Boyzxin/LuminaTrans"
 #define MyAppExeName "LuminaTrans.exe"

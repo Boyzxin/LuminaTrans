@@ -270,26 +270,53 @@ void OverlayWindowD2D::RenderLayered() {
             bgBrush->Release();
         }
 
-        // Accent color based on user theme preset (0=Cyan, 1=Violet, 2=Emerald, 3=Amber)
-        D2D1_COLOR_F accentCol = D2D1::ColorF(0.22f, 0.74f, 0.97f, 0.85f);
-        if (cfg_.accent_preset == 1) accentCol = D2D1::ColorF(0.55f, 0.36f, 0.96f, 0.88f);
-        else if (cfg_.accent_preset == 2) accentCol = D2D1::ColorF(0.06f, 0.73f, 0.51f, 0.88f);
-        else if (cfg_.accent_preset == 3) accentCol = D2D1::ColorF(0.96f, 0.62f, 0.04f, 0.88f);
+        // Accent & secondary color based on user theme preset
+        // 0=Noel Gecesi, 1=Kuzey Işıkları, 2=Altın Yılbaşı, 3=Elektrik Cyan, 4=Neon Mor
+        D2D1_COLOR_F accentCol = D2D1::ColorF(0.882f, 0.145f, 0.282f, 0.90f);  // Noel Crimson
+        D2D1_COLOR_F stripeCol = D2D1::ColorF(0.961f, 0.718f, 0.176f, 0.95f);  // Festive Gold
+        bool isHoliday = true;
+        if (cfg_.accent_preset == 1) {
+            accentCol = D2D1::ColorF(0.149f, 0.745f, 0.965f, 0.90f);
+            stripeCol = D2D1::ColorF(0.063f, 0.765f, 0.525f, 0.92f);
+        } else if (cfg_.accent_preset == 2) {
+            accentCol = D2D1::ColorF(0.945f, 0.651f, 0.114f, 0.92f);
+            stripeCol = D2D1::ColorF(0.882f, 0.180f, 0.310f, 0.92f);
+        } else if (cfg_.accent_preset == 3) {
+            accentCol = D2D1::ColorF(0.220f, 0.741f, 0.973f, 0.85f);
+            stripeCol = accentCol;
+            isHoliday = false;
+        } else if (cfg_.accent_preset == 4) {
+            accentCol = D2D1::ColorF(0.545f, 0.361f, 0.965f, 0.88f);
+            stripeCol = accentCol;
+            isHoliday = false;
+        }
 
         ID2D1SolidColorBrush* borderBrush = nullptr;
         dc_rt_->CreateSolidColorBrush(accentCol, &borderBrush);
         if (borderBrush) {
-            dc_rt_->DrawRoundedRectangle(pill, borderBrush, 1.5f);
+            dc_rt_->DrawRoundedRectangle(pill, borderBrush, 1.6f);
             borderBrush->Release();
         }
 
         // Subtle left accent stripe
         ID2D1SolidColorBrush* stripeBrush = nullptr;
-        dc_rt_->CreateSolidColorBrush(accentCol, &stripeBrush);
+        dc_rt_->CreateSolidColorBrush(stripeCol, &stripeBrush);
         if (stripeBrush) {
             dc_rt_->FillRoundedRectangle(
                 D2D1::RoundedRect(D2D1::RectF(6.0f, 12.0f, 9.5f, static_cast<float>(h - 12)), 2.0f, 2.0f),
                 stripeBrush);
+            // Delicate festive snowflake sparkle in top-right corner on holiday themes
+            if (isHoliday) {
+                float sx = static_cast<float>(w - 20);
+                float sy = 18.0f;
+                float sr = 5.5f;
+                for (int i = 0; i < 3; ++i) {
+                    float a = static_cast<float>(i) * 1.0471975f;
+                    float dx = std::cos(a) * sr;
+                    float dy = std::sin(a) * sr;
+                    dc_rt_->DrawLine(D2D1::Point2F(sx - dx, sy - dy), D2D1::Point2F(sx + dx, sy + dy), stripeBrush, 1.2f);
+                }
+            }
             stripeBrush->Release();
         }
 
